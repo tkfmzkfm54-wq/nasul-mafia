@@ -170,6 +170,7 @@ th { color: var(--sub); font-weight: 400; white-space: nowrap; }
 const TOKEN_KEY = 'dalbam_token';
 const REQUEST_TIMEOUT_MS = 8000;
 const RECONNECT_MS = 1500;
+const PING_TIMEOUT_MS = 3000;
 const CLOSE_REPLACED = 4001;
 const ABSTAIN = 'abstain';
 
@@ -1237,8 +1238,10 @@ function BuildEnd() {
             strOutcome = '-';
         }
         return El('tr', {},
-            El('td', {}, El('b', { text: stLine.strNick + (stLine.strId === stView.stMe.strId ? ' (나)' : '') }), stLine.bMvp ? El('span', { class: 'pill amber', style: 'margin-left:6px', text: 'MVP' }) : null),
-            El('td', {}, El('span', { class: `pill ${stTeam.strClass}`, text: `${stInfo.strIcon} ${stInfo.strName}` })),
+            // 폰 폭에서 점수 칸까지 한눈에 보이도록 이름과 역할을 한 칸에 위아래로 둔다
+            El('td', {}, El('div', { class: 'col', style: 'gap:3px;align-items:flex-start' },
+                El('span', {}, El('b', { text: stLine.strNick + (stLine.strId === stView.stMe.strId ? ' (나)' : '') }), stLine.bMvp ? El('span', { class: 'pill amber', style: 'margin-left:6px', text: 'MVP' }) : null),
+                El('span', { class: `pill ${stTeam.strClass}`, text: `${stInfo.strIcon} ${stInfo.strName}` }))),
             El('td', { text: `${strOutcome}${stLine.bAlive ? ' · 생존' : ''}` }),
             El('td', { class: 'num', text: `+${stLine.nScore}` }),
             El('td', { class: 'num small', text: stLine.nTotal === null ? '-' : stLine.nTotal.toLocaleString() }),
@@ -1257,7 +1260,7 @@ function BuildEnd() {
         El('section', { class: 'card tabbed' },
             El('h2', { text: '이번 판 점수' }),
             El('div', { class: 'scroll' }, El('table', {},
-                El('thead', {}, El('tr', {}, ['이름', '역할', '결과', '이번 판', '누적', '점수 내역'].map((strHead) => El('th', { text: strHead })))),
+                El('thead', {}, El('tr', {}, ['이름 · 역할', '결과', '이번 판', '누적', '점수 내역'].map((strHead) => El('th', { text: strHead })))),
                 El('tbody', {}, lstRows))),
             El('span', { class: 'small sub', text: strApply })),
         El('div', { class: 'bottom' }, El('div', { class: 'row' },
@@ -1369,13 +1372,38 @@ document.addEventListener('keydown', (evKey) => {
         CloseModal();
     }
 });
-// 폰 화면이 다시 켜졌을 때 끊겨 있으면 기다리지 않고 바로 다시 붙는다
-document.addEventListener('visibilitychange', () => {
-    const bClosed = !g_ws || g_ws.readyState > 1;
-    if (document.visibilityState === 'visible' && bClosed && !g_bReplaced) {
-        Connect();
+/**
+ * 폰 화면이 다시 켜졌을 때 연결을 확인한다.
+ * 잠자던 폰은 소켓이 열린 것처럼 보여도 실제로는 죽어 있을 수 있어서,
+ * 가벼운 요청을 보내 PING_TIMEOUT_MS 안에 아무 답도 없으면 소켓을 버리고 새로 붙는다.
+ */
+async function CheckConnection() {
+    if (document.visibilityState !== 'visible' || g_bReplaced) {
+        return;
     }
-});
+    const ws = g_ws;
+    if (!ws || ws.readyState > 1) {
+        Connect();
+        return;
+    }
+    if (ws.readyState !== 1) {
+        return;
+    }
+    let bAnswered = false;
+    // 거절(아직 닉네임 없음 등)도 서버가 살아 있다는 답이다
+    Request('profile').catch(() => {}).finally(() => {
+        bAnswered = true;
+    });
+    await new Promise((fnResolve) => setTimeout(fnResolve, PING_TIMEOUT_MS));
+    if (bAnswered || g_ws !== ws) {
+        return;
+    }
+    g_ws = null;
+    ws.close();
+    SetBanner('서버와 연결이 끊겼음 · 다시 연결하는 중…');
+    Connect();
+}
+document.addEventListener('visibilitychange', CheckConnection);
 setInterval(UpdateTimer, 250);
 Connect();
 </script>
