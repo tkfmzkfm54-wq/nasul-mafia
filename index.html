@@ -167,11 +167,19 @@ th { color: var(--sub); font-weight: 400; white-space: nowrap; }
 // 서버가 보내 주는 방 상태(g_stView)를 그대로 그리기만 하고, 판정은 하지 않는다.
 // 닉네임·대화처럼 남이 쓴 글은 항상 textContent로만 넣는다.
 
+// 서버 위치. 비워 두면 이 화면을 내려 준 서버의 /api 로 요청한다(이 PC에서 server.js로 시험할 때).
+// 배포본은 Supabase 프로젝트 주소와 공개용(anon) 키를 넣는다. 공개용 키는 화면에 들어가도 되는 키다.
+const CONFIG = {
+    strSupabaseUrl: '',
+    strAnonKey: ''
+};
 const TOKEN_KEY = 'dalbam_token';
+const ROOM_KEY = 'dalbam_room';      // 들어가 있는 방 코드 (새로고침해도 돌아오게)
 const REQUEST_TIMEOUT_MS = 8000;
 const RECONNECT_MS = 1500;
-const PING_TIMEOUT_MS = 3000;
-const CLOSE_REPLACED = 4001;
+const REALTIME_BEAT_MS = 25000;      // 실시간 알림 연결을 살려 두는 신호 간격
+const POLL_LOCAL_MS = 1000;          // 실시간 알림이 없는 PC 시험 서버에서 방 상태를 묻는 간격
+const POLL_REMOTE_MS = 8000;         // 실시간 알림을 놓쳤을 때를 위한 보험 간격
 const ABSTAIN = 'abstain';
 
 const ROLE_INFO = {
@@ -226,11 +234,15 @@ const SCORE_LABELS = [
     ['mvp', 'MVP']
 ];
 
-let g_ws = null;
-let g_nReq = 0;
-const g_mapWaiting = new Map();
 let g_bHello = false;          // 서버와 첫 인사를 마쳤는지
-let g_bReplaced = false;       // 다른 기기 접속으로 밀려났는지 (자동 재접속 안 함)
+let g_strRoomCode = '';        // 들어가 있는 방 코드
+let g_nLastChat = 0;           // 받은 마지막 대화 번호
+let g_nChatEpoch = 0;          // 서버가 대화를 비울 때마다 바뀌는 번호
+let g_hDeadline = 0;           // 단계 마감 뒤 상태를 물어볼 예약
+let g_hPoll = 0;
+let g_stRealtime = null;       // 실시간 알림 연결
+let g_bRefreshing = false;
+let g_bRefreshAgain = false;
 let g_stHello = null;          // 추천 구성표·제한값
 let g_stProfile = null;
 let g_stView = null;           // 지금 들어가 있는 방의 상태
@@ -345,36 +357,11 @@ function CreateSeg(lstOptions, valueNow, fnPick, bDisabled) {
 }
 
 // ───────────────────────── 서버 통신 ─────────────────────────
+// 계속 이어진 연결 없이 요청·응답으로만 주고받는다. 방 상태가 바뀌면 서버가 "바뀌었음" 알림만 뿌리고
+// (Supabase 실시간 알림), 화면이 그때 자기 몫의 상태를 다시 물어본다. 알림을 놓쳐도 일정 간격으로 물어보므로 따라잡는다.
 
-function Connect() {
-    // 이미 붙어 있거나 붙는 중이면 또 만들지 않는다 (재접속 예약과 화면 켜짐이 겹칠 때)
-    if (g_ws && g_ws.readyState <= 1) {
-        return;
-    }
-    const strScheme = location.protocol === 'https:' ? 'wss:' : 'ws:';
-    const ws = new WebSocket(`${strScheme}//${location.host}`);
-    g_ws = ws;
-    ws.onopen = () => {
-        SetBanner('');
-        SayHello();
-    };
-    ws.onmessage = (evMsg) => OnServerMessage(JSON.parse(evMsg.data));
-    ws.onclose = (evClose) => {
-        if (g_ws !== ws) {
-            return;
-        }
-        for (const stWait of g_mapWaiting.values()) {
-            stWait.fnReject(new Error('서버와 연결이 끊겼음'));
-        }
-        g_mapWaiting.clear();
-        if (evClose.code === CLOSE_REPLACED) {
-            g_bReplaced = true;
-            SetBanner('다른 기기(또는 다른 탭)에서 같은 아이디로 접속했음 · 여기서 계속하려면 새로고침');
-            return;
-        }
-        SetBanner('서버와 연결이 끊겼음 · 다시 연결하는 중…');
-        setTimeout(Connect, RECONNECT_MS);
-    };
+function IsRemote() {
+    return CONFIG.strSupabaseUrl !== '';
 }
 
 function SetBanner(strText) {
@@ -383,21 +370,44 @@ function SetBanner(strText) {
     elBanner.classList.toggle('hidden', strText === '');
 }
 
-/** 서버에 요청하고 답을 기다린다. 거절되면 거절 사유로 실패한다. */
-function Request(strType, stData) {
-    return new Promise((fnResolve, fnReject) => {
-        if (!g_ws || g_ws.readyState !== 1) {
-            fnReject(new Error('서버와 연결되지 않았음'));
-            return;
-        }
-        const nReq = ++g_nReq;
-        const hTimer = setTimeout(() => {
-            g_mapWaiting.delete(nReq);
-            fnReject(new Error('서버 응답이 없음. 잠시 후 다시 시도하세요'));
-        }, REQUEST_TIMEOUT_MS);
-        g_mapWaiting.set(nReq, { fnResolve: fnResolve, fnReject: fnReject, hTimer: hTimer });
-        g_ws.send(JSON.stringify({ nReq: nReq, strType: strType, stData: stData || {} }));
-    });
+/** 서버에 요청하고 답을 기다린다. 거절되면 거절 사유로 실패한다. 답에 방 상태가 들어 있으면 바로 반영한다. */
+async function Request(strType, stData) {
+    const stBody = Object.assign({
+        strToken: localStorage.getItem(TOKEN_KEY) || '',
+        strCode: g_strRoomCode,
+        nAfterChat: g_nLastChat,
+        nChatEpoch: g_nChatEpoch
+    }, stData || {});
+    const stHeaders = { 'Content-Type': 'application/json' };
+    if (IsRemote()) {
+        stHeaders.apikey = CONFIG.strAnonKey;
+        stHeaders.Authorization = `Bearer ${CONFIG.strAnonKey}`;
+    }
+    const stAbort = new AbortController();
+    const hTimer = setTimeout(() => stAbort.abort(), REQUEST_TIMEOUT_MS);
+    let stMsg = null;
+    try {
+        const resReply = await fetch(IsRemote() ? `${CONFIG.strSupabaseUrl}/functions/v1/mafia` : '/api', {
+            method: 'POST',
+            headers: stHeaders,
+            body: JSON.stringify({ strType: strType, stData: stBody }),
+            signal: stAbort.signal
+        });
+        stMsg = await resReply.json();
+    } catch (errFetch) {
+        SetBanner('서버와 연결이 끊겼음 · 다시 시도하는 중…');
+        throw new Error('서버 응답이 없음. 잠시 후 다시 시도하세요');
+    } finally {
+        clearTimeout(hTimer);
+    }
+    SetBanner('');
+    if (!stMsg || !stMsg.bOk) {
+        throw new Error(stMsg && stMsg.strError ? stMsg.strError : '서버에서 문제가 생겼음');
+    }
+    if (stMsg.stData && stMsg.stData.stView !== undefined) {
+        ApplyRoomReply(stMsg.stData, strType === 'room:leave');
+    }
+    return stMsg.stData;
 }
 
 /** 요청하고, 거절되면 사유를 화면 아래에 잠깐 띄운다. 성공하면 답을, 실패하면 null을 돌려준다. */
@@ -410,69 +420,207 @@ async function Ask(strType, stData) {
     }
 }
 
-function OnServerMessage(stMsg) {
-    if (stMsg.nReq !== undefined) {
-        const stWait = g_mapWaiting.get(stMsg.nReq);
-        if (!stWait) {
-            return;
-        }
-        g_mapWaiting.delete(stMsg.nReq);
-        clearTimeout(stWait.hTimer);
-        if (stMsg.bOk) {
-            stWait.fnResolve(stMsg.stData);
-        } else {
-            stWait.fnReject(new Error(stMsg.strError));
+/**
+ * 방 상태가 든 답을 화면에 반영한다. stView가 null이면 방에 내 자리가 없다는 뜻이다.
+ * @param {boolean} bLeftMyself 내가 나가기를 눌러서 온 답이면 true (안내 문구를 띄우지 않는다)
+ */
+function ApplyRoomReply(stReply, bLeftMyself) {
+    if (!stReply.stView) {
+        const bWasInRoom = g_stView !== null;
+        LeaveRoomLocally();
+        if (bWasInRoom) {
+            if (!bLeftMyself) {
+                ShowToast('방에서 나왔거나 방이 닫혔음');
+            }
+            EnterLobby();
         }
         return;
     }
-    const stData = stMsg.stData;
-    if (stMsg.strType === 'room:state') {
-        g_stView = stData;
-        g_nClockOffset = stData.nServerNow - Date.now();
-        Render();
-    } else if (stMsg.strType === 'room:left') {
-        g_stView = null;
+    const stView = stReply.stView;
+    // 요청이 겹치면 답이 뒤바뀌어 올 수 있다. 같은 방의 더 옛 상태는 버린다
+    if (g_stView && g_stView.strCode === stView.strCode && stView.nServerNow < g_stView.nServerNow) {
+        return;
+    }
+    if (stView.nChatEpoch !== g_nChatEpoch || stView.strCode !== g_strRoomCode) {
+        g_nChatEpoch = stView.nChatEpoch;
+        g_nLastChat = 0;
+        g_nChatSeen = 0;
         g_lstChat = [];
         RenderChatList();
-        if (stData.strReason) {
-            ShowToast(stData.strReason);
+    }
+    for (const stMsg of stReply.lstChat) {
+        if (stMsg.nId <= g_nLastChat) {
+            continue;
         }
-        EnterLobby();
-    } else if (stMsg.strType === 'chat') {
-        g_lstChat.push(stData);
+        g_nLastChat = stMsg.nId;
+        g_lstChat.push(stMsg);
         if (g_lstChat.length > 300) {
             g_lstChat.shift();
         }
-        AppendChat(stData);
-        UpdateChatDot();
-    } else if (stMsg.strType === 'chat:history') {
-        g_lstChat = stData.lstChat;
-        g_nChatSeen = g_lstChat.length;
-        RenderChatList();
-    } else if (stMsg.strType === 'rooms') {
-        g_lstRooms = stData.lstRooms;
-        if (!g_stView && g_strScreen === 'lobby') {
-            Render();
+        AppendChat(stMsg);
+    }
+    g_stView = stView;
+    g_nClockOffset = stView.nServerNow - Date.now();
+    if (g_strRoomCode !== stView.strCode) {
+        g_strRoomCode = stView.strCode;
+        localStorage.setItem(ROOM_KEY, stView.strCode);
+        WatchTopic(`room:${stView.strCode}`, RefreshRoom, IsRemote() ? POLL_REMOTE_MS : POLL_LOCAL_MS);
+    }
+    ScheduleDeadlineCheck();
+    Render();
+}
+
+function LeaveRoomLocally() {
+    g_stView = null;
+    g_strRoomCode = '';
+    g_nLastChat = 0;
+    g_nChatEpoch = 0;
+    g_lstChat = [];
+    localStorage.removeItem(ROOM_KEY);
+    clearTimeout(g_hDeadline);
+    RenderChatList();
+}
+
+/** 방 상태를 다시 물어본다. 이미 묻는 중이면 끝난 뒤 한 번만 더 묻는다(알림이 몰려도 요청이 쌓이지 않게). */
+async function RefreshRoom() {
+    if (!g_strRoomCode) {
+        return;
+    }
+    if (g_bRefreshing) {
+        g_bRefreshAgain = true;
+        return;
+    }
+    g_bRefreshing = true;
+    try {
+        await Request('view');
+    } catch (errView) {
+        if (errView.message.includes('그런 방이 없음')) {
+            ApplyRoomReply({ stView: null, lstChat: [] }, false);
         }
+    }
+    g_bRefreshing = false;
+    if (g_bRefreshAgain) {
+        g_bRefreshAgain = false;
+        RefreshRoom();
     }
 }
 
+/**
+ * 단계 마감 시각이 지나면 방 상태를 물어본다. 계속 떠 있는 서버가 없어서, 마감 뒤 처음 들어온 요청이 단계를 넘긴다.
+ * 모두가 같은 순간에 묻지 않도록 조금씩 어긋나게 한다.
+ */
+function ScheduleDeadlineCheck() {
+    clearTimeout(g_hDeadline);
+    if (!g_stView || !g_stView.nDeadline) {
+        return;
+    }
+    const nWait = g_stView.nDeadline - (Date.now() + g_nClockOffset) + 200 + Math.random() * 500;
+    g_hDeadline = setTimeout(RefreshRoom, Math.max(200, nWait));
+}
+
+/**
+ * 한 주제(방 하나 또는 방 목록)를 지켜본다: 실시간 알림이 오거나 nPollMs가 지날 때마다 fnRefresh를 부른다.
+ * 한 번에 한 주제만 지켜보므로, 새로 부르면 앞의 것은 닫는다.
+ */
+function WatchTopic(strTopic, fnRefresh, nPollMs) {
+    StopWatch();
+    g_hPoll = setInterval(() => {
+        if (document.visibilityState === 'visible') {
+            fnRefresh();
+        }
+    }, nPollMs);
+    if (IsRemote()) {
+        g_stRealtime = OpenRealtime(`mafia-${strTopic}`, fnRefresh);
+    }
+}
+
+function StopWatch() {
+    clearInterval(g_hPoll);
+    if (g_stRealtime) {
+        g_stRealtime.Close();
+        g_stRealtime = null;
+    }
+}
+
+/**
+ * Supabase 실시간 알림 채널을 연다(브로드캐스트 수신 전용). 끊기면 스스로 다시 붙는다.
+ * 알림에는 내용이 없고 "바뀌었음"이라는 뜻뿐이라, 받으면 fnOnChange로 서버에 다시 물어본다.
+ */
+function OpenRealtime(strTopic, fnOnChange) {
+    const strUrl = `${CONFIG.strSupabaseUrl.replace(/^http/, 'ws')}/realtime/v1/websocket?apikey=${encodeURIComponent(CONFIG.strAnonKey)}&vsn=1.0.0`;
+    let ws = null;
+    let hBeat = 0;
+    let hRetry = 0;
+    let nRef = 0;
+    let bClosed = false;
+    const fnSend = (strTopicName, strEvent, stPayload) => {
+        nRef++;
+        ws.send(JSON.stringify({ topic: strTopicName, event: strEvent, payload: stPayload, ref: String(nRef) }));
+    };
+    const fnOpen = () => {
+        ws = new WebSocket(strUrl);
+        ws.onopen = () => {
+            fnSend(`realtime:${strTopic}`, 'phx_join', { config: { broadcast: { ack: false, self: false }, presence: { key: '' }, postgres_changes: [] } });
+            hBeat = setInterval(() => fnSend('phoenix', 'heartbeat', {}), REALTIME_BEAT_MS);
+            // 붙는 사이에 놓친 변경이 있을 수 있으니 한 번 물어본다
+            fnOnChange();
+        };
+        ws.onmessage = (evMsg) => {
+            let stMsg = null;
+            try {
+                stMsg = JSON.parse(evMsg.data);
+            } catch (errParse) {
+                return;
+            }
+            if (stMsg && stMsg.event === 'broadcast') {
+                fnOnChange();
+            }
+        };
+        ws.onclose = () => {
+            clearInterval(hBeat);
+            if (!bClosed) {
+                hRetry = setTimeout(fnOpen, RECONNECT_MS);
+            }
+        };
+    };
+    fnOpen();
+    return {
+        Close: () => {
+            bClosed = true;
+            clearInterval(hBeat);
+            clearTimeout(hRetry);
+            ws.close();
+        }
+    };
+}
+
 async function SayHello() {
-    const stHello = await Ask('hello', { strToken: localStorage.getItem(TOKEN_KEY) || '' });
+    const stHello = await Ask('hello');
     if (!stHello) {
+        // 서버에 못 붙었으면 잠시 뒤 다시 시도한다
+        setTimeout(SayHello, RECONNECT_MS * 2);
         return;
     }
     g_bHello = true;
     g_stHello = stHello;
     g_stProfile = stHello.stProfile;
-    if (!stHello.strRoomCode) {
-        g_stView = null;
-    }
-    if (g_stProfile && !stHello.strRoomCode) {
-        await EnterLobby();
+    if (!g_stProfile) {
+        Render();
         return;
     }
-    Render();
+    // 새로고침하거나 폰을 껐다 켰을 때: 들어가 있던 방으로 돌아간다
+    const strSaved = localStorage.getItem(ROOM_KEY);
+    if (strSaved && !g_strInvite) {
+        try {
+            await Request('view', { strCode: strSaved });
+        } catch (errView) {
+            localStorage.removeItem(ROOM_KEY);
+        }
+        if (g_stView) {
+            return;
+        }
+    }
+    await EnterLobby();
 }
 
 /** 방 밖 첫 화면으로 간다. 초대 링크로 들어왔으면 그 방에 바로 들어간다. */
@@ -482,15 +630,13 @@ async function EnterLobby() {
         const strCode = g_strInvite;
         g_strInvite = null;
         history.replaceState(null, '', location.pathname);
-        await JoinRoom(strCode, '');
+        await JoinRoomOrAskPassword(strCode);
         if (g_stView) {
             return;
         }
     }
-    const stRooms = await Ask('rooms:sub');
-    if (stRooms) {
-        g_lstRooms = stRooms.lstRooms;
-    }
+    WatchTopic('lobby', RefreshLobby, IsRemote() ? POLL_REMOTE_MS : POLL_LOCAL_MS * 2);
+    await RefreshLobby();
     g_stTopRank = await Ask('ranking', { strScope: 'all' });
     const stMine = await Ask('profile');
     if (stMine) {
@@ -499,11 +645,26 @@ async function EnterLobby() {
     Render();
 }
 
+/** 방 목록을 다시 받는다. 방에 들어가 있거나 다른 화면이면 아무것도 하지 않는다. */
+async function RefreshLobby() {
+    if (g_stView || g_strScreen !== 'lobby' || !g_stProfile) {
+        return;
+    }
+    try {
+        const stRooms = await Request('rooms');
+        g_lstRooms = stRooms.lstRooms;
+    } catch (errRooms) {
+        return;
+    }
+    if (!g_stView && g_strScreen === 'lobby') {
+        Render();
+    }
+}
+
 async function JoinRoom(strCode, strPassword) {
     const stJoined = await Ask('room:join', { strCode: strCode, strPassword: strPassword });
     if (stJoined) {
         CloseModal();
-        Request('rooms:unsub').catch(() => {});
     }
 }
 
@@ -652,12 +813,7 @@ function BuildLobby() {
                 El('span', {}, El('b', { text: `${stRow.nRank}위 ` }), stRow.strNick, El('span', { class: 'sub small', text: ` #${stRow.strTag}` })),
                 El('b', { text: `${stRow.nScore.toLocaleString()}점` })))),
         El('div', { class: 'bottom' },
-            El('button', { class: 'btn primary big', text: '+ 방 만들기', onclick: async () => {
-                const stCreated = await Ask('room:create');
-                if (stCreated) {
-                    Request('rooms:unsub').catch(() => {});
-                }
-            } }))
+            El('button', { class: 'btn primary big', text: '+ 방 만들기', onclick: () => Ask('room:create') }))
     ];
 }
 
@@ -674,7 +830,6 @@ function OpenRoom(stRoom) {
 async function JoinRoomOrAskPassword(strCode) {
     try {
         await Request('room:join', { strCode: strCode, strPassword: '' });
-        Request('rooms:unsub').catch(() => {});
     } catch (errJoin) {
         if (errJoin.message.includes('비밀번호')) {
             AskPassword(strCode);
@@ -898,7 +1053,7 @@ function ShowHostMenu(stPlayer) {
 }
 
 function SaveSetting(stPatch) {
-    Ask('room:settings', stPatch);
+    Ask('room:settings', { stPatch: stPatch });
 }
 
 function BuildSettings(stView, bHost) {
@@ -1372,40 +1527,15 @@ document.addEventListener('keydown', (evKey) => {
         CloseModal();
     }
 });
-/**
- * 폰 화면이 다시 켜졌을 때 연결을 확인한다.
- * 잠자던 폰은 소켓이 열린 것처럼 보여도 실제로는 죽어 있을 수 있어서,
- * 가벼운 요청을 보내 PING_TIMEOUT_MS 안에 아무 답도 없으면 소켓을 버리고 새로 붙는다.
- */
-async function CheckConnection() {
-    if (document.visibilityState !== 'visible' || g_bReplaced) {
-        return;
+// 폰 화면이 다시 켜지면 기다리지 않고 바로 최신 상태를 받는다
+document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') {
+        RefreshRoom();
+        RefreshLobby();
     }
-    const ws = g_ws;
-    if (!ws || ws.readyState > 1) {
-        Connect();
-        return;
-    }
-    if (ws.readyState !== 1) {
-        return;
-    }
-    let bAnswered = false;
-    // 거절(아직 닉네임 없음 등)도 서버가 살아 있다는 답이다
-    Request('profile').catch(() => {}).finally(() => {
-        bAnswered = true;
-    });
-    await new Promise((fnResolve) => setTimeout(fnResolve, PING_TIMEOUT_MS));
-    if (bAnswered || g_ws !== ws) {
-        return;
-    }
-    g_ws = null;
-    ws.close();
-    SetBanner('서버와 연결이 끊겼음 · 다시 연결하는 중…');
-    Connect();
-}
-document.addEventListener('visibilitychange', CheckConnection);
+});
 setInterval(UpdateTimer, 250);
-Connect();
+SayHello();
 </script>
 </body>
 </html>
