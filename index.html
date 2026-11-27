@@ -167,12 +167,13 @@ th { color: var(--sub); font-weight: 400; white-space: nowrap; }
 // 서버가 보내 주는 방 상태(g_stView)를 그대로 그리기만 하고, 판정은 하지 않는다.
 // 닉네임·대화처럼 남이 쓴 글은 항상 textContent로만 넣는다.
 
-// 서버 위치. 비워 두면 이 화면을 내려 준 서버의 /api 로 요청한다(이 PC에서 server.js로 시험할 때).
-// 배포본은 Supabase 프로젝트 주소와 공개용(anon) 키를 넣는다. 공개용 키는 화면에 들어가도 되는 키다.
+// 서버 위치. Supabase 프로젝트 주소와 공개용(publishable) 키. 공개용 키는 화면에 들어가도 되는 키다.
+// 이 PC 시험 서버(server.js, 임시 터널 포함)가 내려 준 화면이면 그 서버의 /api 로 요청한다.
 const CONFIG = {
-    strSupabaseUrl: '',
-    strAnonKey: ''
+    strSupabaseUrl: 'https://ndupgyvfycayjhyfsdav.supabase.co',
+    strAnonKey: 'sb_publishable_TbVdJY3fkMXtndoTQzScUg_BPIQYtOT'
 };
+const LOCAL_HOST_REGEX = /^(localhost|127\.|10\.|192\.168\.)|\.trycloudflare\.com$/;
 const TOKEN_KEY = 'dalbam_token';
 const ROOM_KEY = 'dalbam_room';      // 들어가 있는 방 코드 (새로고침해도 돌아오게)
 const REQUEST_TIMEOUT_MS = 8000;
@@ -361,7 +362,7 @@ function CreateSeg(lstOptions, valueNow, fnPick, bDisabled) {
 // (Supabase 실시간 알림), 화면이 그때 자기 몫의 상태를 다시 물어본다. 알림을 놓쳐도 일정 간격으로 물어보므로 따라잡는다.
 
 function IsRemote() {
-    return CONFIG.strSupabaseUrl !== '';
+    return CONFIG.strSupabaseUrl !== '' && !LOCAL_HOST_REGEX.test(location.hostname);
 }
 
 function SetBanner(strText) {
