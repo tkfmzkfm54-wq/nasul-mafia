@@ -407,6 +407,8 @@ let g_bLobbyChatToEnd = false; // 다음에 그릴 때 대기실 대화를 맨 �
 let g_nLobbyUnseen = 0;        // 위를 보고 있는 사이 새로 온 대기실 대화 수
 let g_strLobbyTab = 'rooms';   // 폰에서 보고 있는 탭: rooms | lounge (넓은 화면은 탭 없이 둘 다 보임)
 let g_nLoungeUnread = 0;       // 폰에서 방 탭을 보는 사이 대기실에 온 대화 수 (탭에 점 표시)
+let g_stLobbyPeek = null;      // 방 대기 화면에서 대기실 접속자만 엿보는 연결 (나는 목록에 올리지 않음)
+let g_mapLobbyPeek = {};       // 그 연결로 받은 대기실 접속자: 연결 키 → [{ strNick, strTag }]
 let g_bLobbyPeopleKnown = false; // 접속자 첫 목록을 받았는지 (첫 목록은 들어옴 안내를 하지 않음)
 let g_bComposing = false;      // 한글 등 입력기 조합 중인지
 let g_bRenderLater = false;    // 조합 중이라 미룬 다시 그리기가 있는지
@@ -718,7 +720,8 @@ function StopWatch() {
  * Supabase 실시간 알림 채널을 연다. 끊기면 스스로 다시 붙는다.
  * 알림에는 내용이 없고 "바뀌었음"이라는 뜻뿐이라, 받으면 fnOnChange로 서버에 다시 물어본다.
  * stLive(선택)
- *   stTrack, fnOnPeople: 접속자 기능(presence). 나를 stTrack으로 알리고, 목록이 바뀌면 fnOnPeople(연결 키 → 정보 목록)을 부른다.
+ *   stTrack, fnOnPeople: 접속자 기능(presence). stTrack이 있으면 나를 그 정보로 알리고(없으면 보기만 함),
+ *     목록이 바뀌면 fnOnPeople(연결 키 → 정보 목록)을 부른다.
  *   fnOnChat: 같은 주제를 보는 화면끼리 주고받는 대화(lobby_chat)를 받는다. 보낼 때는 돌려준 SendChat.
  * 접속자·대화는 서버 함수를 거치지 않아 닉네임을 꾸며 넣을 수 있다. 보여 주기만 하고 판정에는 쓰지 않는다.
  */
@@ -740,7 +743,7 @@ function OpenRealtime(strTopic, fnOnChange, stLive) {
     const fnOpen = () => {
         ws = new WebSocket(strUrl);
         ws.onopen = () => {
-            fnSend(`realtime:${strTopic}`, 'phx_join', { config: { broadcast: { ack: false, self: false }, presence: { key: '', enabled: !!stTrack }, postgres_changes: [] } });
+            fnSend(`realtime:${strTopic}`, 'phx_join', { config: { broadcast: { ack: false, self: false }, presence: { key: '', enabled: !!(stTrack || fnOnPeople) }, postgres_changes: [] } });
             if (stTrack) {
                 fnSend(`realtime:${strTopic}`, 'presence', { type: 'presence', event: 'track', payload: stTrack });
             }
@@ -960,6 +963,29 @@ function Render() {
     }
     UpdateTimer();
     UpdateChatDot();
+    SyncLobbyPeek();
+}
+
+/**
+ * 방 대기 화면에 있는 동안만 대기실 접속자 엿보기 연결을 열어 둔다. 게임이 시작되거나 방을 나가면 닫는다.
+ * 화면을 그릴 때마다 불려 상태에 맞추기만 하므로 여러 번 불려도 연결은 하나다.
+ */
+function SyncLobbyPeek() {
+    const bWant = IsRemote() && g_stView !== null && g_stView.strPhase === 'lobby';
+    if (bWant && !g_stLobbyPeek) {
+        g_stLobbyPeek = OpenRealtime('mafia-lobby', () => {}, {
+            fnOnPeople: (mapPeople) => {
+                g_mapLobbyPeek = mapPeople;
+                if (g_stView && g_stView.strPhase === 'lobby') {
+                    Render();
+                }
+            }
+        });
+    } else if (!bWant && g_stLobbyPeek) {
+        g_stLobbyPeek.Close();
+        g_stLobbyPeek = null;
+        g_mapLobbyPeek = {};
+    }
 }
 
 function BuildBrand(strSub) {
@@ -1168,13 +1194,10 @@ function UpdateLobbyPeople(mapPeople) {
     }
 }
 
-/**
- * 대기실 칸: 지금 방 목록 화면에 있는 사람과 대기실 대화.
- * 같은 사람이 여러 창으로 열어도 한 번만 보이고, 나는 맨 앞.
- */
-function BuildLounge() {
+/** 대기실 접속자를 아바타 칩으로. 같은 사람이 여러 창으로 열어도 하나, 나는 맨 앞에 표시. */
+function BuildPeopleChips(mapPeople) {
     const strMe = `${g_stProfile.strNick}#${g_stProfile.strTag}`;
-    const lstPeople = [...CalcLobbyPeople(g_mapLobbyPeople).entries()].sort((stA, stB) => {
+    const lstPeople = [...CalcLobbyPeople(mapPeople).entries()].sort((stA, stB) => {
         if (stA[0] === strMe) {
             return -1;
         }
@@ -1183,13 +1206,21 @@ function BuildLounge() {
         }
         return stA[0].localeCompare(stB[0], 'ko');
     });
-    const lstPersonEls = lstPeople.map((stEntry) => {
+    return lstPeople.map((stEntry) => {
         const strNick = String(stEntry[1].strNick || '?');
         const strTag = String(stEntry[1].strTag || '');
         return El('span', { class: stEntry[0] === strMe ? 'person me' : 'person', title: `${strNick} #${strTag}` },
             CreateAvatar({ strNick: strNick, nColor: CalcLobbyColor(strTag) }, 26),
             El('span', { text: strNick }));
     });
+}
+
+/**
+ * 대기실 칸: 지금 방 목록 화면에 있는 사람과 대기실 대화.
+ * 같은 사람이 여러 창으로 열어도 한 번만 보이고, 나는 맨 앞.
+ */
+function BuildLounge() {
+    const nPeople = CalcLobbyPeople(g_mapLobbyPeople).size;
     const lstChatEls = g_lstLobbyChat.map((stChat, nIdx) => BuildLobbyChatItem(stChat, nIdx > 0 ? g_lstLobbyChat[nIdx - 1] : null, nIdx + 1 < g_lstLobbyChat.length ? g_lstLobbyChat[nIdx + 1] : null));
     const elInput = El('input', { id: 'lobbyChatInput', class: 'input', maxlength: LOBBY_CHAT_LEN, placeholder: '한마디 (저장되지 않아요)', 'aria-label': '대기실 대화 입력 (저장되지 않고 지금 대기실에 있는 사람에게만 보임)', autocomplete: 'off' });
     const fnSubmit = (evSubmit) => {
@@ -1215,8 +1246,8 @@ function BuildLounge() {
     return El('section', { class: 'panel lounge', 'aria-label': '대기실' },
         El('div', { class: 'panel-head' },
             El('h2', { text: '대기실' }),
-            El('span', { class: 'live', text: lstPeople.length > 0 ? `${lstPeople.length}명 접속 중` : '확인하는 중…' })),
-        El('div', { class: 'people' }, lstPersonEls),
+            El('span', { class: 'live', text: nPeople > 0 ? `${nPeople}명 접속 중` : '확인하는 중…' })),
+        El('div', { class: 'people' }, BuildPeopleChips(g_mapLobbyPeople)),
         El('div', { class: 'lchat-wrap' },
             El('div', { id: 'lobbyChat', class: 'lchat', 'aria-live': 'polite', onscroll: fnOnScroll },
                 lstChatEls.length > 0 ? lstChatEls : El('p', { class: 'empty', text: '아직 조용해요.\n아래 버튼으로 먼저 인사해 보세요.' })),
@@ -1558,9 +1589,22 @@ function BuildWaitRoom() {
                 El('h2', { text: '참가자' }),
                 bHost ? El('span', { class: 'small sub', text: '카드를 누르면 방장 넘기기 · 내보내기' }) : null),
             El('div', { class: 'grid' }, lstCards)),
+        IsRemote() ? BuildLobbyPeekCard() : null,
         El('div', { class: 'tabbed' }, BuildSettings(stView, bHost)),
         El('div', { class: 'bottom' }, elBottom)
     ];
+}
+
+/** 방 대기 화면의 "지금 대기실에 있는 사람" 칸. 아직 방에 안 들어온 친구를 찾아 부를 때 본다. */
+function BuildLobbyPeekCard() {
+    const nPeople = CalcLobbyPeople(g_mapLobbyPeek).size;
+    return El('section', { class: 'card tabbed' },
+        El('div', { class: 'row between' },
+            El('h2', { text: '지금 대기실' }),
+            El('span', { class: 'live', text: `${nPeople}명` })),
+        nPeople > 0
+            ? El('div', { class: 'people' }, BuildPeopleChips(g_mapLobbyPeek))
+            : El('span', { class: 'small sub', text: '방 목록 화면에 있는 사람이 없어요.' }));
 }
 
 function ShowHostMenu(stPlayer) {
