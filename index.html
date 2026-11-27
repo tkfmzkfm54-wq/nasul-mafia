@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#131829">
+<meta name="theme-color" content="#fdf1de">
 <meta name="description" content="방 코드로 모여 각자 폰으로 하는 마피아 게임. 4~15명, 가입 없이 바로.">
 <meta property="og:type" content="website">
 <meta property="og:title" content="나술 마피아">
@@ -21,7 +21,7 @@
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Do+Hyeon&amp;text=%EB%82%98%EC%88%A0%20%EB%A7%88%ED%94%BC%EC%95%84&amp;display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jua&amp;display=swap">
 <style>
 :root {
     --bg: #131829;
@@ -340,6 +340,143 @@ button.person:focus-visible { outline: 2px solid var(--amber); outline-offset: 2
     #app.with-chat[data-tab="chat"] .tabbed { display: none; }
     #app.with-chat[data-tab="chat"] #chat { height: calc(100dvh - 190px); min-height: 260px; }
 }
+
+/*
+ * ───── 밝은 테마 (11-27) ─────
+ * 사용자가 보여 준 "밝고 귀여운" 느낌: 크림 바탕, 굵은 진갈색 테두리, 아래로 깔린 단단한 그림자, 파스텔.
+ * 위의 어두운 스타일을 같은 선택자로 덮어쓴다(뒤에 오는 규칙이 이김). 밤 장면만 어두운 바탕을 유지한다.
+ */
+:root {
+    --bg: #fdf1de;
+    --panel: #ffffff;
+    --panel2: #fff6ea;
+    --line: #2e2523;
+    --text: #2e2523;
+    --sub: #7a6a62;
+    --amber: #ffc54d;
+    --red: #ff7a85;
+    --teal: #6ccb9a;
+    --violet: #9b87f5;
+    --ink: #2e2523;              /* 테두리·글자 */
+    --soft: #f3ede6;             /* 연한 칸 (말풍선·순서) */
+    --soft-line: #eadccb;        /* 연한 테두리 */
+    --glass: #ffffff;
+    --glass-line: #2e2523;
+    --gold: #ffc54d;
+}
+body { background: var(--bg); color: var(--ink); }
+body.day { background: var(--bg); }
+body.night { background: #2b2840; color: #fff4e4; }
+.card, .panel, #chat, #modalBox, .liar-card { color: var(--ink); }
+h1, h2, .brand h1, .cta b, .liar-card .word, .pen-text { font-family: "Jua", "Pretendard Variable", "Pretendard", sans-serif; font-weight: 400; letter-spacing: 0; }
+h2 { font-size: 20px; }
+.hint { color: #c26a00; }
+.live { color: #2e9e73; }
+.live::before { background: #2e9e73; box-shadow: none; }
+
+/* 칸 */
+.card, .panel { background: #fff; border: 2.5px solid var(--ink); border-radius: 20px; box-shadow: 0 5px 0 var(--ink); }
+#chat { background: #fff; border: 2.5px solid var(--ink); box-shadow: 0 5px 0 var(--ink); }
+#chatHead { border-bottom: 2px solid var(--ink); }
+#chatForm { border-top: 2px solid var(--ink); }
+#modal { background: rgba(46, 37, 35, .45); }
+#modalBox { background: #fff; border: 2.5px solid var(--ink); box-shadow: 0 6px 0 var(--ink); }
+.rolecard { background: var(--panel2); border: 2px solid var(--ink); }
+.announce { background: #fff1c9; border: 2.5px solid var(--ink); color: var(--ink); box-shadow: 0 4px 0 var(--ink); }
+body.night .announce { background: #e4ddff; }
+body.night #main > .row .sub { color: #c9c0d8; }
+.bottom { background: var(--bg); }
+body.day .bottom { background: var(--bg); }
+body.night .bottom { background: #2b2840; }
+#toast { background: var(--ink); color: #fff; }
+th, td { border-bottom: 1.5px solid var(--soft-line); }
+
+/* 버튼·입력 */
+.btn { background: #fff; border: 2px solid var(--ink); color: var(--ink); font-weight: 700; box-shadow: 0 3px 0 var(--ink); }
+.btn:hover:not(:disabled) { border-color: var(--ink); background: #fffaf0; }
+.btn:active:not(:disabled) { transform: translateY(2px); box-shadow: 0 1px 0 var(--ink); }
+.btn.primary { background: var(--amber); color: var(--ink); border-color: var(--ink); }
+.btn.primary:hover:not(:disabled) { background: #ffd06e; }
+.btn.danger { background: #ffd1d5; border-color: var(--ink); }
+.btn[aria-pressed="true"] { background: var(--teal); border-color: var(--ink); color: var(--ink); }
+.input { background: #fffdf8; border: 2px solid var(--ink); color: var(--ink); }
+.input:focus, .btn:focus-visible { outline: 3px solid var(--amber); outline-offset: 1px; }
+.pill { background: #fff; border: 1.5px solid var(--ink); color: var(--ink); }
+.pill.amber { background: var(--amber); color: var(--ink); border-color: var(--ink); }
+.pill.red { background: #ffd1d5; border-color: var(--ink); }
+.pill.teal { background: #cff3e2; border-color: var(--ink); }
+.pill.violet { background: #e4ddff; border-color: var(--ink); }
+
+/* 참가자 카드 */
+.pcard { background: #fff; border: 2px solid var(--ink); box-shadow: 0 3px 0 var(--ink); color: var(--ink); }
+button.pcard:not(:disabled):hover { border-color: var(--ink); background: #fffaf0; }
+.pcard.picked { background: #fff1c9; border-color: var(--ink); outline: 3px solid var(--amber); }
+.pcard.spot { border-color: var(--red); outline: 3px solid var(--red); }
+.pcard.me { box-shadow: 0 3px 0 var(--ink), inset 0 0 0 2px var(--teal); }
+.pcard.empty { background: transparent; border: 2px dashed #c9b8a8; box-shadow: none; color: var(--sub); }
+.avatar { border: 2px solid var(--ink); color: var(--ink); }
+.pstat { color: var(--sub); }
+
+/* 대화 */
+.msg .bubble { background: var(--soft); }
+.msg.mine .bubble { background: var(--amber); }
+.msg.mafia .bubble { background: #ffd1d5; }
+.msg.dead .bubble { background: #e4ddff; }
+
+/* 간판: 네온 대신 맥주잔 캐릭터 + 둥근 글씨 */
+.brand h1 { color: var(--ink); text-shadow: 3px 3px 0 var(--amber); animation: none; font-size: 40px; }
+.mascot { width: 50px; height: 50px; flex: none; display: block; }
+.mascot svg { width: 100%; height: 100%; display: block; }
+
+/* 방 목록 화면 */
+.glass-btn { background: #fff; border: 2px solid var(--ink); box-shadow: 0 3px 0 var(--ink); color: var(--ink); font-weight: 700; }
+.glass-btn:hover { border-color: var(--ink); background: #fffaf0; }
+.glass-btn .tier { color: var(--sub); font-weight: 400; }
+.cta { border: 2.5px solid var(--ink); box-shadow: 0 5px 0 var(--ink); color: var(--ink); }
+.cta.gold { background: var(--amber); color: var(--ink); box-shadow: 0 5px 0 var(--ink); }
+.cta.glass { background: #fff; border-color: var(--ink); }
+.cta.glass:hover:not(:disabled) { border-color: var(--ink); background: #fffaf0; }
+.cta:active:not(:disabled) { transform: translateY(3px); box-shadow: 0 2px 0 var(--ink); }
+.ltabs { background: #fff; border: 2.5px solid var(--ink); box-shadow: 0 4px 0 var(--ink); }
+.ltabs button { color: var(--sub); font-weight: 700; }
+.ltabs button[aria-pressed="true"] { background: var(--teal); color: var(--ink); box-shadow: inset 0 0 0 2px var(--ink); }
+.ltabs .dot { background: var(--red); box-shadow: none; }
+.chips button { background: #fff; border: 1.5px solid var(--ink); color: var(--ink); }
+.chips button[aria-pressed="true"] { background: var(--teal); }
+.text-btn { color: var(--sub); text-decoration: underline; }
+.room { border-top: 2px dashed var(--soft-line); }
+.ring::before { background: conic-gradient(var(--ring-color, var(--teal)) calc(var(--p) * 1%), #efe5d8 0); }
+.room .meta .playing { color: #6b54d8; }
+.join.go { background: var(--amber); color: var(--ink); border: 2px solid var(--ink); box-shadow: 0 3px 0 var(--ink); }
+.join.watch { background: #fff; border: 2px solid var(--ink); color: var(--ink); box-shadow: 0 3px 0 var(--ink); }
+.codebox { background: #fffdf8; border: 2px solid var(--ink); }
+.codebox:focus-within { border-color: var(--ink); outline: 3px solid var(--amber); }
+.codebox button { background: var(--teal); color: var(--ink); border: 2px solid var(--ink); }
+.rank-row { border-top: 1.5px dashed var(--soft-line); }
+.person, button.person { background: var(--panel2); border: 1.5px solid var(--ink); }
+button.person:hover { background: #fff1c9; }
+.person .call { color: #c26a00; }
+.lchat { background: #fff9f1; border: 2px solid var(--soft-line); }
+.lchat .notice { background: var(--soft); }
+.lmsg .bubble { background: var(--soft); color: var(--ink); }
+.lmsg.mine .bubble { background: var(--amber); color: var(--ink); }
+.composer { background: #fffdf8; border: 2px solid var(--ink); }
+.composer:focus-within { border-color: var(--ink); outline: 3px solid var(--amber); }
+.composer button { background: var(--amber); color: var(--ink); border: 2px solid var(--ink); }
+.quick button { background: #fff; border: 1.5px solid var(--ink); color: var(--ink); }
+.quick button:hover { background: #fff1c9; border-color: var(--ink); }
+.unseen { background: var(--amber); color: var(--ink); border: 2px solid var(--ink); box-shadow: 0 3px 0 var(--ink); }
+.reacts button { background: #fff; border: 1.5px solid var(--ink); }
+
+/* 라이어·벌칙·다시 보기·안내 */
+.liar-card { background: #fff; border: 2.5px solid var(--ink); box-shadow: 0 5px 0 var(--ink); }
+.liar-card .word { color: #d97f00; font-size: 34px; }
+.liar-card.liar { background: #ffe3e8; border-color: var(--ink); }
+.liar-card.liar .word { color: #e0476a; }
+.liar-order li { background: var(--soft); border: 1.5px solid var(--ink); }
+.liar-order li.now { background: var(--amber); color: var(--ink); }
+.pen-result, .replay .rp-night, .guide { background: var(--panel2); border: 2px solid var(--soft-line); }
+.pen-text { color: #d97f00; font-size: 32px; }
 </style>
 </head>
 <body>
@@ -1084,9 +1221,24 @@ function SyncLobbyPeek() {
     }
 }
 
+/** 나술 마피아 캐릭터: 중절모를 쓴 맥주잔 (고정된 그림이라 innerHTML로 넣는다) */
+const MASCOT_SVG = '<svg viewBox="0 0 64 64" aria-hidden="true">'
+    + '<path d="M47 27h5a6 6 0 0 1 6 6v8a6 6 0 0 1-6 6h-5" fill="none" stroke="#2e2523" stroke-width="3.5"/>'
+    + '<rect x="12" y="21" width="36" height="38" rx="8" fill="#ffc54d" stroke="#2e2523" stroke-width="3.5"/>'
+    + '<path d="M10 26c0-5 4-8 8-7 1-4 6-6 10-4 3-3 9-3 12 1 4-1 9 2 8 7z" fill="#fffdf8" stroke="#2e2523" stroke-width="3.5" stroke-linejoin="round"/>'
+    + '<path d="M13 14h34" stroke="#2e2523" stroke-width="4.5" stroke-linecap="round"/>'
+    + '<rect x="20" y="3" width="20" height="11" rx="3" fill="#2e2523"/>'
+    + '<rect x="20" y="9" width="20" height="3" fill="#ff7a85"/>'
+    + '<circle cx="24" cy="37" r="2.8" fill="#2e2523"/><circle cx="36" cy="37" r="2.8" fill="#2e2523"/>'
+    + '<path d="M26 44q4 3.5 8 0" fill="none" stroke="#2e2523" stroke-width="2.6" stroke-linecap="round"/>'
+    + '<circle cx="19.5" cy="42" r="2.6" fill="#ff9aa5" opacity=".75"/><circle cx="40.5" cy="42" r="2.6" fill="#ff9aa5" opacity=".75"/>'
+    + '</svg>';
+
 function BuildBrand(strSub) {
+    const elMascot = El('span', { class: 'mascot', 'aria-hidden': 'true' });
+    elMascot.innerHTML = MASCOT_SVG;
     return El('div', { class: 'brand' },
-        El('span', { class: 'moon', 'aria-hidden': 'true' }),
+        elMascot,
         El('div', { class: 'col', style: 'gap:0' },
             El('h1', { text: '나술 마피아' }),
             strSub ? El('span', { class: 'sub small', text: strSub }) : null));
