@@ -259,6 +259,24 @@ button.person:hover { background: rgba(255, 255, 255, .12); }
 button.person:focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
 .person.muted { opacity: .45; }
 .person .call { font-size: 12px; color: var(--amber); font-weight: 700; margin-left: 2px; }
+.reacts { display: flex; gap: 4px; flex-wrap: wrap; }
+.reacts button { font-size: 20px; line-height: 1; min-width: 40px; min-height: 36px; border-radius: 999px; border: 1px solid var(--glass-line); background: none; cursor: pointer; }
+.reacts button:focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
+.float-emoji { position: fixed; z-index: 30; font-size: 34px; pointer-events: none; transform: translate(-50%, 0); animation: float-up 1.5s ease-out forwards; }
+@keyframes float-up {
+    0% { opacity: 0; transform: translate(-50%, 10px) scale(.6); }
+    15% { opacity: 1; transform: translate(-50%, -6px) scale(1.15); }
+    100% { opacity: 0; transform: translate(-50%, -70px) scale(1); }
+}
+@media (prefers-reduced-motion: reduce) {
+    .float-emoji { animation: fade-out 1.5s ease-out forwards; }
+    @keyframes fade-out { 0%, 70% { opacity: 1; } 100% { opacity: 0; } }
+}
+.pen-result { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 16px 10px; background: rgba(0, 0, 0, .22); border-radius: 14px; text-align: center; }
+.pen-text { font-size: 28px; color: var(--amber); }
+.guide { background: rgba(0, 0, 0, .22); border-radius: 12px; padding: 10px 12px; font-size: 14px; }
+.guide ol { margin: 6px 0 0; padding-left: 20px; display: flex; flex-direction: column; gap: 3px; }
+.mystat td, .mystat th { padding: 5px 6px; }
 .replay { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
 .replay .rp-night { background: rgba(0, 0, 0, .22); border-radius: 12px; padding: 10px 12px; }
 .replay .rp-night ul { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; font-size: 14px; }
@@ -361,6 +379,11 @@ const LOBBY_CHAT_MAX = 60;           // 대기실 대화를 화면에 남겨 두
 const LOBBY_CHAT_GAP_MS = 800;       // 대기실 대화 연속 전송 최소 간격 (도배 방지, 이 화면에서만 막음)
 const LOBBY_CHAT_LEN = 200;          // 대기실 대화 한 번에 보낼 수 있는 글자 수
 const LOBBY_CHAT_GROUP_MS = 120000;  // 같은 사람이 이 시간 안에 이어 말하면 이름을 생략해 묶는다
+const ROOM_SETTINGS_KEY = 'nasul_room_settings';   // 방장이 마지막으로 쓴 방 설정 (이 기기에만)
+const GUIDE_KEY = 'nasul_guided';    // 첫 판 안내를 본 적 있는지
+const REACTION_EMOJIS = ['😂', '🤔', '😱', '😡', '👍', '🙏'];   // 방 안에서 띄울 수 있는 반응 (받을 때도 이것만 받아들임)
+const REACTION_GAP_MS = 1200;        // 반응 연속 전송 최소 간격
+const PENALTY_SPIN_MS = 1500;        // 벌칙 뽑기 화면이 돌아가는 시간
 const ALERT_KEY = 'nasul_alert';     // 'off'면 진동·소리 알림 끔
 const MUTED_KEY = 'nasul_muted';     // 대기실에서 말을 숨긴 사람 (닉네임#태그 목록, 이 기기에만)
 const INVITE_GAP_MS = 15000;         // 같은 사람을 다시 부를 수 있는 간격
@@ -379,10 +402,12 @@ const ROLE_INFO = {
     doctor: { strName: '의사', strTeam: 'town', strIcon: '💊', strDesc: '밤마다 한 명을 지켜 공격을 막는다. 같은 사람을 이틀 연속 지킬 수 없다.' },
     medium: { strName: '영매', strTeam: 'town', strIcon: '🔮', bExpansion: true, strDesc: '밤에 탈락한 사람들의 대화에 낄 수 있다.' },
     buddy: { strName: '단짝', strTeam: 'town', strIcon: '🤝', bExpansion: true, strDesc: '두 명이 한 쌍. 서로가 시민팀이라는 것을 알고 시작한다.' },
+    soldier: { strName: '군인', strTeam: 'town', strIcon: '🪖', bExpansion: true, strDesc: '마피아의 공격을 한 번 버틴다. 두 번째 공격에는 쓰러진다.' },
+    reporter: { strName: '기자', strTeam: 'town', strIcon: '📰', bExpansion: true, strDesc: '한 판에 한 번, 밤에 한 명을 골라 다음 날 아침 그 사람의 정체를 모두에게 공개한다. 그 밤에 당하면 특종은 실리지 않는다.' },
     jester: { strName: '광대', strTeam: 'neutral', strIcon: '🃏', strDesc: '일부러 의심받아 3일차 이후 낮 투표로 처형되면 혼자 이긴다. 그 전에 처형되거나 밤에 당하면 진다. 경찰 조사에는 마피아로 나오고, 광대가 이겨도 게임은 이어진다.' },
     citizen: { strName: '시민', strTeam: 'town', strIcon: '🏠', strDesc: '능력은 없지만 수가 가장 많다. 대화와 투표로 마피아를 찾아낸다.' }
 };
-const ROLE_ORDER = ['mafia', 'boss', 'muzzle', 'police', 'doctor', 'medium', 'buddy', 'jester', 'citizen'];
+const ROLE_ORDER = ['mafia', 'boss', 'muzzle', 'police', 'doctor', 'medium', 'buddy', 'soldier', 'reporter', 'jester', 'citizen'];
 const TEAM_INFO = {
     mafia: { strName: '마피아팀', strClass: 'red', strGoal: '마피아팀 수가 나머지와 같거나 많아지면 승리' },
     town: { strName: '시민팀', strClass: 'teal', strGoal: '마피아팀을 모두 내보내면 승리' },
@@ -403,7 +428,8 @@ const NIGHT_KIND = {
     kill: { strLabel: '지목', strAsk: '내보낼 사람을 고르세요' },
     silence: { strLabel: '입막음', strAsk: '내일 말을 못 하게 할 사람을 고르세요' },
     investigate: { strLabel: '조사', strAsk: '조사할 사람을 고르세요' },
-    protect: { strLabel: '치료', strAsk: '지켜 줄 사람을 고르세요 (자신도 가능)' }
+    protect: { strLabel: '치료', strAsk: '지켜 줄 사람을 고르세요 (자신도 가능)' },
+    report: { strLabel: '취재', strAsk: '특종을 낼 사람을 고르세요 (한 판에 한 번, 안 골라도 됨)' }
 };
 const CHANNEL_INFO = {
     all: { strSub: '모두에게 보임', strTag: '' },
@@ -419,6 +445,8 @@ const SCORE_LABELS = [
     ['policeHit', '경찰 · 마피아 조사 성공 (회당)'],
     ['doctorSave', '의사 · 치료 성공 (회당)'],
     ['nightKill', '마피아 · 밤 공격 성공 (회당)'],
+    ['soldierBlock', '군인 · 공격 버팀'],
+    ['reporterHit', '기자 · 마피아팀 특종'],
     ['jesterWin', '광대 승리'],
     ['mvp', 'MVP']
 ];
@@ -437,6 +465,9 @@ let g_bLobbyChatToEnd = false; // 다음에 그릴 때 대기실 대화를 맨 �
 let g_nLobbyUnseen = 0;        // 위를 보고 있는 사이 새로 온 대기실 대화 수
 let g_strLobbyTab = 'rooms';   // 폰에서 보고 있는 탭: rooms | lounge (넓은 화면은 탭 없이 둘 다 보임)
 let g_nLoungeUnread = 0;       // 폰에서 방 탭을 보는 사이 대기실에 온 대화 수 (탭에 점 표시)
+let g_tReactSent = 0;          // 마지막으로 반응을 보낸 시각 (ms)
+let g_strPenaltySeen = '';     // 뽑기 화면을 이미 돌린 벌칙 (판·뽑은 횟수)
+let g_tPenaltyAnimEnd = 0;     // 벌칙 뽑기 화면이 끝나는 시각 (ms)
 let g_setMuted = new Set(JSON.parse(localStorage.getItem(MUTED_KEY) || '[]'));
 let g_mapInviteSent = {};      // 부른 사람(닉네임#태그) → 부른 시각 (ms)
 let g_ctxAudio = null;         // 알림 소리용. 브라우저가 사용자 동작 뒤에만 소리를 허락해서 첫 터치 때 만든다
@@ -670,7 +701,7 @@ function ApplyRoomReply(stReply, bLeftMyself) {
     if (g_strRoomCode !== stView.strCode) {
         g_strRoomCode = stView.strCode;
         localStorage.setItem(ROOM_KEY, stView.strCode);
-        WatchTopic(`room:${stView.strCode}`, RefreshRoom, IsRemote() ? POLL_REMOTE_MS : POLL_LOCAL_MS);
+        WatchTopic(`room:${stView.strCode}`, RefreshRoom, IsRemote() ? POLL_REMOTE_MS : POLL_LOCAL_MS, { fnOnReact: ShowReaction });
     }
     ScheduleDeadlineCheck();
     Render();
@@ -759,6 +790,7 @@ function StopWatch() {
  *     목록이 바뀌면 fnOnPeople(연결 키 → 정보 목록)을 부른다.
  *   fnOnChat: 같은 주제를 보는 화면끼리 주고받는 대화(lobby_chat)를 받는다.
  *   fnOnInvite: 방에서 대기실 사람을 부르는 알림(lobby_invite)을 받는다.
+ *   fnOnReact: 방 안 이모지 반응(react)을 받는다.
  *   보낼 때는 돌려준 SendBroadcast(이벤트 이름, 내용).
  * 접속자·대화는 서버 함수를 거치지 않아 닉네임을 꾸며 넣을 수 있다. 보여 주기만 하고 판정에는 쓰지 않는다.
  */
@@ -767,6 +799,7 @@ function OpenRealtime(strTopic, fnOnChange, stLive) {
     const fnOnPeople = stLive ? stLive.fnOnPeople : null;
     const fnOnChat = stLive ? stLive.fnOnChat : null;
     const fnOnInvite = stLive ? stLive.fnOnInvite : null;
+    const fnOnReact = stLive ? stLive.fnOnReact : null;
     const strUrl = `${CONFIG.strSupabaseUrl.replace(/^http/, 'ws')}/realtime/v1/websocket?apikey=${encodeURIComponent(CONFIG.strAnonKey)}&vsn=1.0.0`;
     let ws = null;
     let hBeat = 0;
@@ -808,6 +841,10 @@ function OpenRealtime(strTopic, fnOnChange, stLive) {
                 } else if (stBody.event === 'lobby_invite') {
                     if (fnOnInvite) {
                         fnOnInvite(stBody.payload || {});
+                    }
+                } else if (stBody.event === 'react') {
+                    if (fnOnReact) {
+                        fnOnReact(stBody.payload || {});
                     }
                 } else {
                     fnOnChange();
@@ -963,7 +1000,7 @@ function Render() {
     g_bRenderLater = false;
     const elActive = document.activeElement;
     let stFocus = null;
-    if (elActive && elActive.id && g_elMain.contains(elActive) && elActive.tagName === 'INPUT') {
+    if (elActive && elActive.id && g_elMain.contains(elActive) && (elActive.tagName === 'INPUT' || elActive.tagName === 'TEXTAREA')) {
         stFocus = { strId: elActive.id, strValue: elActive.value, nStart: elActive.selectionStart, nEnd: elActive.selectionEnd };
     }
     const strPhase = g_stView ? g_stView.strPhase : '';
@@ -1104,7 +1141,7 @@ function BuildLobby() {
             IsRemote() ? BuildLobbyTabs() : null,
             El('div', { class: 'lobby-main' },
                 El('div', { class: 'act' },
-                    El('button', { class: 'cta gold', onclick: () => Ask('room:create') },
+                    El('button', { class: 'cta gold', onclick: CreateRoom },
                         El('b', { text: '방 만들기' }),
                         El('span', { text: '초대 링크로 친구 부르기' })),
                     El('button', { class: 'cta glass', disabled: !stQuick, onclick: () => OpenRoom(stQuick) },
@@ -1528,6 +1565,7 @@ function BuildRank() {
             stRank.lstRows.length === 0 ? El('span', { class: 'small sub', text: '아직 랭킹에 오른 사람이 없습니다.' }) : null,
             El('span', { class: 'small sub', text: `랭킹 반영 조건 · 공개방 · ${g_stHello.stLimits.nRankMin}명 이상 · 끝까지 진행한 판만 (친구끼리 점수 몰아주기 방지)` }),
             El('div', { class: 'small sub', text: TIERS.slice().reverse().map((lstTier) => `${lstTier[1]} ${lstTier[0].toLocaleString()}점~`).join(' · ') })),
+        BuildMyStats(),
         El('section', { class: 'card' },
             El('h2', { text: '내 아이디' }),
             El('div', {}, El('b', { text: g_stProfile.strNick }), El('span', { class: 'sub', text: ` #${g_stProfile.strTag}` })),
@@ -1606,15 +1644,15 @@ function BuildPlayerCard(stPlayer, stOpt) {
     }
     const lstInside = [
         CreateAvatar(stPlayer),
-        El('span', { class: 'pname', text: stPlayer.strNick + (bMe ? ' (나)' : '') }),
+        El('span', { class: 'pname', text: stPlayer.strNick + (bMe ? ' (나)' : '') + (stPlayer.bScooped ? ' 📰' : '') }),
         El('span', { class: 'pstat', text: stOpt.strStatus }),
         stOpt.strBadge ? El('span', { class: `pill badge ${stOpt.strBadgeClass || 'amber'}`, text: stOpt.strBadge }) : null,
         stOpt.strLeftBadge ? El('span', { class: 'pill badge left violet', text: stOpt.strLeftBadge }) : null
     ];
     if (!stOpt.fnPick) {
-        return El('div', { class: strClass }, lstInside);
+        return El('div', { class: strClass, 'data-pid': stPlayer.strId }, lstInside);
     }
-    return El('button', { class: strClass, type: 'button', disabled: !stOpt.bCanPick, 'aria-pressed': String(stOpt.bPicked === true), onclick: () => stOpt.fnPick(stPlayer) }, lstInside);
+    return El('button', { class: strClass, 'data-pid': stPlayer.strId, type: 'button', disabled: !stOpt.bCanPick, 'aria-pressed': String(stOpt.bPicked === true), onclick: () => stOpt.fnPick(stPlayer) }, lstInside);
 }
 
 function BuildWaitRoom() {
@@ -1671,7 +1709,8 @@ function BuildWaitRoom() {
             El('div', { class: 'row between' },
                 El('h2', { text: '참가자' }),
                 bHost ? El('span', { class: 'small sub', text: '카드를 누르면 방장 넘기기 · 내보내기' }) : null),
-            El('div', { class: 'grid' }, lstCards)),
+            El('div', { class: 'grid' }, lstCards),
+            CanReact() ? BuildReactBar() : null),
         IsRemote() ? BuildLobbyPeekCard() : null,
         El('div', { class: 'tabbed' }, BuildSettings(stView, bHost)),
         El('div', { class: 'bottom' }, elBottom)
@@ -1706,7 +1745,28 @@ function ShowHostMenu(stPlayer) {
     ], true);
 }
 
+/** 방장이 바꾼 설정을 이 기기에 기억한다 (다음에 방을 만들 때 그대로 쓰도록). 방 이름·비밀번호는 방마다 달라서 뺀다. */
+function RememberSettings(stPatch) {
+    const stSaved = JSON.parse(localStorage.getItem(ROOM_SETTINGS_KEY) || '{}');
+    for (const [strKey, value] of Object.entries(stPatch)) {
+        if (strKey !== 'strName' && strKey !== 'strPassword') {
+            stSaved[strKey] = value;
+        }
+    }
+    localStorage.setItem(ROOM_SETTINGS_KEY, JSON.stringify(stSaved));
+}
+
+/** 방을 만들고, 이 기기에 기억해 둔 설정이 있으면 바로 적용한다. */
+async function CreateRoom() {
+    const stReply = await Ask('room:create');
+    const stSaved = JSON.parse(localStorage.getItem(ROOM_SETTINGS_KEY) || '{}');
+    if (stReply && Object.keys(stSaved).length > 0) {
+        await Ask('room:settings', { stPatch: stSaved });
+    }
+}
+
 function SaveSetting(stPatch) {
+    RememberSettings(stPatch);
     Ask('room:settings', { stPatch: stPatch });
 }
 
@@ -1762,6 +1822,11 @@ function BuildSettings(stView, bHost) {
         El('div', { class: 'setrow' }, El('span', { class: 'label', text: '관전' }), fnBool('bSpectators', '허용', '막기')),
         El('div', { class: 'setrow' }, El('span', { class: 'label', text: '점수 반영' }), fnBool('bRanked', '켬', '끔')),
         El('div', { class: 'setrow' }, El('span', { class: 'label', text: '확장 역할' }), fnBool('bExpansion', '켬', '끔')),
+        El('div', { class: 'setrow', style: 'align-items:flex-start' },
+            El('span', { class: 'label', text: '진 팀 벌칙' }),
+            bHost
+                ? El('textarea', { id: 'setPenalties', class: 'input', rows: 4, style: 'flex:1;min-width:200px;resize:vertical', 'aria-label': '벌칙 목록, 한 줄에 하나', text: (stSet.lstPenalties || []).join('\n'), onchange: (evChange) => SaveSetting({ lstPenalties: evChange.target.value.split('\n') }) })
+                : El('span', { class: 'small', style: 'flex:1', text: (stSet.lstPenalties || []).join(' · ') })),
         El('div', { class: 'setrow' }, El('span', { class: 'label', text: '역할 나누기' }), fnBool('bAutoRoles', '추천대로 자동', '직접 설정')),
         El('div', { class: 'col', style: 'background:var(--panel2);border-radius:12px;padding:10px' },
             lstRoleRows,
@@ -1914,6 +1979,9 @@ function BuildGame() {
             onclick: () => Ask('skip')
         }));
     }
+    if (CanReact()) {
+        lstActions.push(BuildReactBar());
+    }
     if (bHost) {
         lstActions.push(El('button', { class: 'btn sm danger', text: '게임 끝내기', onclick: ConfirmAbort }));
     }
@@ -1990,7 +2058,17 @@ function ShowMyRole() {
         lstMates.length > 0 ? El('span', { class: 'small', text: '같은 편: ' + lstMates.map((stPlayer) => `${stPlayer.strNick}(${GetRoleName(stPlayer.strRole)})`).join(', ') }) : null,
         lstBuddies.length > 0 ? El('span', { class: 'small', text: '단짝: ' + lstBuddies.map((stPlayer) => stPlayer.strNick).join(', ') }) : null,
         El('span', { class: 'small sub', text: '옆 사람이 화면을 보지 않게 조심하세요.' }),
-        El('button', { class: 'btn primary', text: '확인', onclick: CloseModal })
+        localStorage.getItem(GUIDE_KEY) ? null : El('div', { class: 'guide' },
+            El('b', { text: '처음이세요? 이렇게 진행돼요' }),
+            El('ol', {},
+                El('li', { text: '낮: 이야기하며 마피아를 찾아요 (첫날은 인사만)' }),
+                El('li', { text: '밤: 능력이 있으면 대상을 골라요. 마피아는 같은 편끼리 몰래 대화해요' }),
+                El('li', { text: '투표 → 지목된 사람의 최후 변론 → 찬반으로 처형을 정해요' }),
+                El('li', { text: '마피아를 모두 찾으면 시민팀, 마피아가 절반이 되면 마피아팀 승리' }))),
+        El('button', { class: 'btn primary', text: '확인', onclick: () => {
+            localStorage.setItem(GUIDE_KEY, '1');
+            CloseModal();
+        } })
     ], true);
 }
 
@@ -2021,7 +2099,7 @@ function ShowRules() {
         El('h3', { text: '기본 역할' }),
         El('div', { class: 'roles' }, lstBasic.map(BuildRoleCard)),
         El('h3', { text: '확장 역할 (방장이 켜고 끔)' }),
-        El('span', { class: 'small sub', text: '보스·입막음꾼은 마피아 자리에서, 영매·단짝은 시민 자리에서 바뀝니다.' }),
+        El('span', { class: 'small sub', text: '보스·입막음꾼은 마피아 자리에서, 영매·단짝·군인·기자는 시민 자리에서 바뀝니다.' }),
         El('div', { class: 'roles' }, lstExtra.map(BuildRoleCard)),
         El('h3', { text: '인원별 추천 구성 (확장 역할 켬)' }),
         El('div', { class: 'scroll' }, El('table', {},
@@ -2081,6 +2159,7 @@ function BuildEnd() {
                 El('thead', {}, El('tr', {}, ['이름 · 역할', '결과', '이번 판', '누적', '점수 내역'].map((strHead) => El('th', { text: strHead })))),
                 El('tbody', {}, lstRows))),
             El('span', { class: 'small sub', text: strApply })),
+        BuildPenaltyCard(stView, bHost),
         BuildReplay(stView),
         El('div', { class: 'bottom' }, El('div', { class: 'row' },
             bHost
@@ -2132,6 +2211,134 @@ function BuildReplay(stView) {
     return El('section', { class: 'card tabbed' },
         El('h2', { text: '이번 판 다시 보기' }),
         El('ol', { class: 'replay' }, lstItems));
+}
+
+/** 지금 반응을 보낼 수 있는지: 실시간 연결이 있고, 밤이 아니고, 게임 중이면 살아 있는 참가자만. */
+function CanReact() {
+    if (!IsRemote() || !g_stView || g_stView.strPhase === 'night') {
+        return false;
+    }
+    const strPhase = g_stView.strPhase;
+    if (strPhase === 'lobby' || strPhase === 'ended') {
+        return true;
+    }
+    return g_stView.stMe.bAlive && !g_stView.stMe.bSpectator;
+}
+
+function BuildReactBar() {
+    return El('div', { class: 'reacts', role: 'group', 'aria-label': '반응 보내기' },
+        REACTION_EMOJIS.map((strEmoji) => El('button', { type: 'button', text: strEmoji, 'aria-label': `${strEmoji} 반응`, onclick: () => SendReaction(strEmoji) })));
+}
+
+/** 내 카드 위로 반응을 띄우고 방 사람들에게 알린다. 너무 빨리 이어 보내면 막는다. */
+function SendReaction(strEmoji) {
+    if (Date.now() - g_tReactSent < REACTION_GAP_MS || !g_stRealtime) {
+        return;
+    }
+    const stReact = { strId: g_stView.stMe.strId, strEmoji: strEmoji };
+    if (!g_stRealtime.SendBroadcast('react', stReact)) {
+        return;
+    }
+    g_tReactSent = Date.now();
+    ShowReaction(stReact);
+}
+
+/**
+ * 그 사람 카드 위로 반응을 잠깐 띄운다. 정해 둔 이모지만 받고, 게임 중에는 살아 있는 참가자의 반응만 받는다
+ * (탈락자가 반응으로 힌트를 주지 못하게). 화면을 다시 그려도 끊기지 않게 본문 밖(body)에 띄운다.
+ */
+function ShowReaction(stReact) {
+    if (!g_stView || !REACTION_EMOJIS.includes(stReact.strEmoji) || typeof stReact.strId !== 'string') {
+        return;
+    }
+    const stPlayer = g_stView.lstPlayers.find((stEach) => stEach.strId === stReact.strId);
+    const bPlaying = g_stView.strPhase !== 'lobby' && g_stView.strPhase !== 'ended';
+    if (!stPlayer || (bPlaying && stPlayer.bAlive === false) || g_stView.strPhase === 'night') {
+        return;
+    }
+    const elCard = [...document.querySelectorAll('.pcard[data-pid]')].find((elEach) => elEach.dataset.pid === stReact.strId);
+    if (!elCard) {
+        return;
+    }
+    const stRect = elCard.getBoundingClientRect();
+    const elFloat = El('span', { class: 'float-emoji', text: stReact.strEmoji, 'aria-hidden': 'true' });
+    elFloat.style.left = `${stRect.left + stRect.width / 2}px`;
+    elFloat.style.top = `${stRect.top}px`;
+    document.body.append(elFloat);
+    setTimeout(() => elFloat.remove(), 1600);
+}
+
+/** 종료 화면의 진 팀 벌칙 칸. 방장이 뽑으면 모두에게 같은 결과가 오고, 새로 뽑힌 걸 처음 볼 때 잠깐 돌아간다. */
+function BuildPenaltyCard(stView, bHost) {
+    if (stView.stResult.bAborted) {
+        return null;
+    }
+    const lstPenalties = stView.stSettings.lstPenalties || [];
+    const stPen = stView.stPenalty;
+    StartPenaltySpin(stView, stPen, lstPenalties);
+    const bSpinning = Date.now() < g_tPenaltyAnimEnd;
+    let elBody = El('span', { class: 'small sub', text: bHost ? '누르면 벌칙 목록에서 하나를 뽑아요. 모두에게 같은 결과가 보여요.' : '방장이 벌칙을 뽑으면 여기에 나와요.' });
+    if (stPen) {
+        elBody = El('div', { class: 'pen-result', 'aria-live': 'polite' },
+            El('b', { id: 'penaltyText', class: 'pen-text', text: bSpinning ? '…' : stPen.strText }),
+            El('span', { class: 'small', text: stPen.lstLosers.length > 0 ? `${stPen.lstLosers.join(', ')}` : '진 사람이 없어요' }));
+    }
+    return El('section', { class: 'card tabbed' },
+        El('div', { class: 'row between' },
+            El('h2', { text: '🎯 진 팀 벌칙' }),
+            bHost ? El('button', { class: 'btn sm primary', text: stPen ? '다시 뽑기' : '벌칙 뽑기', onclick: () => Ask('penalty:spin') }) : null),
+        elBody,
+        El('span', { class: 'small sub', text: `목록: ${lstPenalties.join(' · ')} (대기실 설정에서 바꿀 수 있어요)` }));
+}
+
+/** 새로 뽑힌 벌칙이면 잠깐 목록을 돌리다가 결과에서 멈춘다. 같은 결과는 한 번만 돌린다. */
+function StartPenaltySpin(stView, stPen, lstPenalties) {
+    if (!stPen || lstPenalties.length === 0) {
+        return;
+    }
+    const strKey = `${stView.strCode}-${stView.stResult.strGameKey || stView.stResult.nDay}-${stPen.nSpin}`;
+    if (g_strPenaltySeen === strKey) {
+        return;
+    }
+    g_strPenaltySeen = strKey;
+    g_tPenaltyAnimEnd = Date.now() + PENALTY_SPIN_MS;
+    const hSpin = setInterval(() => {
+        const elText = document.getElementById('penaltyText');
+        if (Date.now() >= g_tPenaltyAnimEnd) {
+            clearInterval(hSpin);
+            if (elText) {
+                elText.textContent = stPen.strText;
+            }
+            PlayAlert();
+            return;
+        }
+        if (elText) {
+            elText.textContent = lstPenalties[Math.floor(Math.random() * lstPenalties.length)];
+        }
+    }, 90);
+}
+
+/** 내 전적: 역할별 판 수·승률과 같이 많이 한 사람. 랭킹에 반영되는 판만 쌓인다. */
+function BuildMyStats() {
+    const mapRoles = g_stProfile.mapRoles || {};
+    const mapWins = g_stProfile.mapRoleWins || {};
+    const lstPlayed = ROLE_ORDER.filter((strRole) => mapRoles[strRole] > 0).sort((strA, strB) => mapRoles[strB] - mapRoles[strA]);
+    const lstMates = g_stProfile.lstMates || [];
+    if (lstPlayed.length === 0) {
+        return El('section', { class: 'card' },
+            El('h2', { text: '내 전적' }),
+            El('span', { class: 'small sub', text: '아직 기록이 없어요. 랭킹에 반영되는 판(공개방 · 8명 이상 · 끝까지)을 하면 쌓여요.' }));
+    }
+    return El('section', { class: 'card' },
+        El('h2', { text: '내 전적' }),
+        El('span', { class: 'small sub', text: `가장 많이 한 역할: ${ROLE_INFO[lstPlayed[0]].strIcon} ${ROLE_INFO[lstPlayed[0]].strName}` }),
+        El('div', { class: 'scroll' }, El('table', { class: 'mystat' },
+            El('thead', {}, El('tr', {}, ['역할', '판 수', '승률'].map((strHead) => El('th', { text: strHead })))),
+            El('tbody', {}, lstPlayed.map((strRole) => El('tr', {},
+                El('td', { text: `${ROLE_INFO[strRole].strIcon} ${ROLE_INFO[strRole].strName}` }),
+                El('td', { class: 'num', text: `${mapRoles[strRole]}판` }),
+                El('td', { class: 'num', text: `${Math.round(((mapWins[strRole] || 0) / mapRoles[strRole]) * 100)}%` })))))),
+        lstMates.length > 0 ? El('span', { class: 'small', text: `같이 많이 한 친구: ${lstMates.map((stMate) => `${stMate.strNick}(${stMate.nGames}판)`).join(', ')}` }) : null);
 }
 
 /** 심한 욕을 같은 길이의 *로 가린다. 화면에 보일 때만 가리고 원문은 그대로 둔다. */
