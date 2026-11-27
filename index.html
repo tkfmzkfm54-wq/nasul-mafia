@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#131829">
-<title>달밤 마피아</title>
+<title>나술 마피아</title>
 <style>
 :root {
     --bg: #131829;
@@ -163,7 +163,7 @@ th { color: var(--sub); font-weight: 400; white-space: nowrap; }
 <script>
 'use strict';
 
-// 달밤 마피아 화면.
+// 나술 마피아 화면.
 // 서버가 보내 주는 방 상태(g_stView)를 그대로 그리기만 하고, 판정은 하지 않는다.
 // 닉네임·대화처럼 남이 쓴 글은 항상 textContent로만 넣는다.
 
@@ -242,6 +242,7 @@ let g_nChatEpoch = 0;          // 서버가 대화를 비울 때마다 바뀌는
 let g_hDeadline = 0;           // 단계 마감 뒤 상태를 물어볼 예약
 let g_hPoll = 0;
 let g_stRealtime = null;       // 실시간 알림 연결
+let g_mapLobbyPeople = {};     // 지금 방 목록 화면에 있는 사람: 연결 키 → [{ strNick, strTag }]
 let g_bRefreshing = false;
 let g_bRefreshAgain = false;
 let g_stHello = null;          // 추천 구성표·제한값
@@ -522,8 +523,9 @@ function ScheduleDeadlineCheck() {
 /**
  * 한 주제(방 하나 또는 방 목록)를 지켜본다: 실시간 알림이 오거나 nPollMs가 지날 때마다 fnRefresh를 부른다.
  * 한 번에 한 주제만 지켜보므로, 새로 부르면 앞의 것은 닫는다.
+ * stTrack을 주면 그 주제에 나를 접속자로 알리고, 접속자 목록이 바뀔 때마다 fnOnPeople(연결 키 → 정보 목록)을 부른다.
  */
-function WatchTopic(strTopic, fnRefresh, nPollMs) {
+function WatchTopic(strTopic, fnRefresh, nPollMs, stTrack, fnOnPeople) {
     StopWatch();
     g_hPoll = setInterval(() => {
         if (document.visibilityState === 'visible') {
@@ -531,7 +533,7 @@ function WatchTopic(strTopic, fnRefresh, nPollMs) {
         }
     }, nPollMs);
     if (IsRemote()) {
-        g_stRealtime = OpenRealtime(`mafia-${strTopic}`, fnRefresh);
+        g_stRealtime = OpenRealtime(`mafia-${strTopic}`, fnRefresh, stTrack, fnOnPeople);
     }
 }
 
@@ -541,19 +543,23 @@ function StopWatch() {
         g_stRealtime.Close();
         g_stRealtime = null;
     }
+    g_mapLobbyPeople = {};
 }
 
 /**
- * Supabase 실시간 알림 채널을 연다(브로드캐스트 수신 전용). 끊기면 스스로 다시 붙는다.
+ * Supabase 실시간 알림 채널을 연다. 끊기면 스스로 다시 붙는다.
  * 알림에는 내용이 없고 "바뀌었음"이라는 뜻뿐이라, 받으면 fnOnChange로 서버에 다시 물어본다.
+ * stTrack이 있으면 접속자 기능(presence)도 켠다: 나를 stTrack으로 알리고, 목록이 바뀌면 fnOnPeople을 부른다.
+ * 접속자 목록은 서버 함수를 거치지 않아 닉네임을 꾸며 넣을 수 있다. 보여 주기만 하고 판정에는 쓰지 않는다.
  */
-function OpenRealtime(strTopic, fnOnChange) {
+function OpenRealtime(strTopic, fnOnChange, stTrack, fnOnPeople) {
     const strUrl = `${CONFIG.strSupabaseUrl.replace(/^http/, 'ws')}/realtime/v1/websocket?apikey=${encodeURIComponent(CONFIG.strAnonKey)}&vsn=1.0.0`;
     let ws = null;
     let hBeat = 0;
     let hRetry = 0;
     let nRef = 0;
     let bClosed = false;
+    let mapPeople = {};
     const fnSend = (strTopicName, strEvent, stPayload) => {
         nRef++;
         ws.send(JSON.stringify({ topic: strTopicName, event: strEvent, payload: stPayload, ref: String(nRef) }));
@@ -561,7 +567,10 @@ function OpenRealtime(strTopic, fnOnChange) {
     const fnOpen = () => {
         ws = new WebSocket(strUrl);
         ws.onopen = () => {
-            fnSend(`realtime:${strTopic}`, 'phx_join', { config: { broadcast: { ack: false, self: false }, presence: { key: '' }, postgres_changes: [] } });
+            fnSend(`realtime:${strTopic}`, 'phx_join', { config: { broadcast: { ack: false, self: false }, presence: { key: '', enabled: !!stTrack }, postgres_changes: [] } });
+            if (stTrack) {
+                fnSend(`realtime:${strTopic}`, 'presence', { type: 'presence', event: 'track', payload: stTrack });
+            }
             hBeat = setInterval(() => fnSend('phoenix', 'heartbeat', {}), REALTIME_BEAT_MS);
             // 붙는 사이에 놓친 변경이 있을 수 있으니 한 번 물어본다
             fnOnChange();
@@ -573,8 +582,23 @@ function OpenRealtime(strTopic, fnOnChange) {
             } catch (errParse) {
                 return;
             }
-            if (stMsg && stMsg.event === 'broadcast') {
+            if (!stMsg) {
+                return;
+            }
+            if (stMsg.event === 'broadcast') {
                 fnOnChange();
+            } else if (fnOnPeople && stMsg.event === 'presence_state') {
+                // 붙을 때(다시 붙을 때 포함) 전체 목록이 온다
+                mapPeople = Object.assign({}, stMsg.payload);
+                fnOnPeople(mapPeople);
+            } else if (fnOnPeople && stMsg.event === 'presence_diff') {
+                // 정보를 바꿔 다시 알리면 같은 키가 나가고 들어온 것으로 함께 오므로, 나간 것부터 지운다
+                mapPeople = Object.assign({}, mapPeople);
+                for (const strKey of Object.keys(stMsg.payload.leaves || {})) {
+                    delete mapPeople[strKey];
+                }
+                Object.assign(mapPeople, stMsg.payload.joins || {});
+                fnOnPeople(mapPeople);
             }
         };
         ws.onclose = () => {
@@ -636,7 +660,13 @@ async function EnterLobby() {
             return;
         }
     }
-    WatchTopic('lobby', RefreshLobby, IsRemote() ? POLL_REMOTE_MS : POLL_LOCAL_MS * 2);
+    const stMeTrack = { strNick: g_stProfile.strNick, strTag: g_stProfile.strTag };
+    WatchTopic('lobby', RefreshLobby, IsRemote() ? POLL_REMOTE_MS : POLL_LOCAL_MS * 2, stMeTrack, (mapPeople) => {
+        g_mapLobbyPeople = mapPeople;
+        if (!g_stView && g_strScreen === 'lobby') {
+            Render();
+        }
+    });
     await RefreshLobby();
     g_stTopRank = await Ask('ranking', { strScope: 'all' });
     const stMine = await Ask('profile');
@@ -722,7 +752,7 @@ function BuildBrand(strSub) {
     return El('div', { class: 'brand' },
         El('span', { class: 'moon', 'aria-hidden': 'true' }),
         El('div', { class: 'col', style: 'gap:0' },
-            El('h1', { text: '달밤 마피아' }),
+            El('h1', { text: '나술 마피아' }),
             strSub ? El('span', { class: 'sub small', text: strSub }) : null));
 }
 
@@ -798,6 +828,7 @@ function BuildLobby() {
         El('form', { class: 'card', onsubmit: fnJoinByCode },
             El('h2', { text: '방 코드로 입장' }),
             El('div', { class: 'row' }, elCode, El('button', { class: 'btn primary', text: '입장' }))),
+        IsRemote() ? BuildLobbyPeople() : null,
         El('section', { class: 'card' },
             El('div', { class: 'row between wrap' },
                 El('h2', { text: '열려 있는 방' }),
@@ -816,6 +847,33 @@ function BuildLobby() {
         El('div', { class: 'bottom' },
             El('button', { class: 'btn primary big', text: '+ 방 만들기', onclick: () => Ask('room:create') }))
     ];
+}
+
+/** 지금 방 목록 화면(대기실)에 있는 사람. 같은 사람이 여러 창으로 열어도 한 번만 보인다. 나는 맨 앞. */
+function BuildLobbyPeople() {
+    const strMe = `${g_stProfile.strNick}#${g_stProfile.strTag}`;
+    const mapSeen = new Map();
+    for (const lstMetas of Object.values(g_mapLobbyPeople)) {
+        for (const stMeta of lstMetas.metas || []) {
+            mapSeen.set(`${stMeta.strNick}#${stMeta.strTag}`, stMeta);
+        }
+    }
+    const lstPeople = [...mapSeen.entries()].sort((stA, stB) => {
+        if (stA[0] === strMe) {
+            return -1;
+        }
+        if (stB[0] === strMe) {
+            return 1;
+        }
+        return stA[0].localeCompare(stB[0], 'ko');
+    });
+    return El('section', { class: 'card' },
+        El('h2', { text: lstPeople.length > 0 ? `지금 대기실 ${lstPeople.length}명` : '지금 대기실' }),
+        lstPeople.length === 0
+            ? El('span', { class: 'small sub', text: '확인하는 중…' })
+            : El('div', { class: 'row wrap' }, lstPeople.map((stEntry) => El('span', { class: stEntry[0] === strMe ? 'pill teal' : 'pill' },
+                String(stEntry[1].strNick || ''),
+                El('span', { class: 'sub small', text: ` #${String(stEntry[1].strTag || '')}` })))));
 }
 
 /** 방에 들어간다. 비밀방이면 비밀번호부터 묻는다. */
