@@ -5,6 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#131829">
 <title>나술 마피아</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Do+Hyeon&amp;text=%EB%82%98%EC%88%A0%20%EB%A7%88%ED%94%BC%EC%95%84&amp;display=swap">
 <style>
 :root {
     --bg: #131829;
@@ -65,8 +68,30 @@ h3 { font-size: 16px; color: var(--amber); }
 .pill.teal { background: #17413a; border-color: var(--teal); }
 .pill.violet { background: #33295c; border-color: var(--violet); }
 
-.brand { display: flex; align-items: center; gap: 10px; }
-.moon { width: 40px; height: 40px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #fff3c9, var(--amber) 70%); box-shadow: 0 0 22px rgba(246, 184, 69, .55); flex: none; }
+/* 간판: 술집 네온사인. 처음 켤 때 한 번만 깜빡인다 */
+.brand { display: flex; align-items: center; gap: 12px; }
+.brand h1 {
+    font-family: "Do Hyeon", "Pretendard", "Malgun Gothic", sans-serif;
+    font-weight: 400;
+    font-size: 42px;
+    line-height: 1.05;
+    letter-spacing: 0;
+    color: #fff1f6;
+    text-shadow: 0 0 2px #fff, 0 0 8px #ff4f86, 0 0 18px #ff4f86, 0 0 38px rgba(255, 79, 134, .55);
+    animation: neon-on 1.6s ease-out 1 both;
+}
+.moon { width: 36px; height: 36px; border-radius: 50%; flex: none; transform: rotate(-25deg); box-shadow: inset -9px 4px 0 0 #ffd36e; filter: drop-shadow(0 0 6px rgba(255, 211, 110, .8)); animation: neon-on 1.6s ease-out .15s 1 both; }
+@keyframes neon-on {
+    0% { opacity: .1; }
+    8% { opacity: 1; }
+    12% { opacity: .25; }
+    20% { opacity: 1; }
+    25% { opacity: .55; }
+    34%, 100% { opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .brand h1, .moon { animation: none; }
+}
 
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 8px; }
 .pcard { position: relative; background: var(--panel2); border: 2px solid transparent; border-radius: 14px; padding: 10px 6px 8px; display: flex; flex-direction: column; align-items: center; gap: 3px; text-align: center; min-height: 112px; }
@@ -136,6 +161,9 @@ th { color: var(--sub); font-weight: 400; white-space: nowrap; }
 .lobby .lounge { order: 2; }
 .lobby .rooms { order: 3; }
 .lobby .rank { order: 4; }
+.me-chip { display: inline-flex; align-items: center; gap: 6px; padding-left: 4px; }
+.act .acts { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
+.act .acts .btn.big { width: auto; }
 .act .codebox { display: flex; gap: 6px; }
 .act .codebox .input { text-transform: uppercase; letter-spacing: 3px; }
 .live { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--teal); white-space: nowrap; }
@@ -144,13 +172,32 @@ th { color: var(--sub); font-weight: 400; white-space: nowrap; }
 .people { display: flex; flex-wrap: wrap; gap: 6px; max-height: 104px; overflow-y: auto; }
 .person { display: inline-flex; align-items: center; gap: 6px; background: var(--panel2); border: 1px solid var(--line); border-radius: 999px; padding: 3px 10px 3px 3px; font-size: 14px; max-width: 100%; }
 .person.me { background: #17413a; border-color: var(--teal); }
-.lchat { height: 260px; overflow-y: auto; background: #10142a; border-radius: 12px; padding: 10px; display: flex; flex-direction: column; gap: 6px; }
+.lchat-wrap { position: relative; }
+.lchat { height: 280px; overflow-y: auto; background: #10142a; border-radius: 12px; padding: 12px 10px; display: flex; flex-direction: column; gap: 8px; }
 .lchat .empty { margin: auto; text-align: center; color: var(--sub); font-size: 14px; white-space: pre-line; }
+.lmsg { display: flex; gap: 8px; align-items: flex-start; max-width: 92%; }
+.lmsg.cont { margin-top: -4px; }
+.lmsg .who { font-size: 12px; color: var(--sub); }
+.lmsg .line { display: flex; align-items: flex-end; gap: 6px; }
+.lmsg .bubble { background: var(--panel2); border-radius: 4px 14px 14px 14px; padding: 6px 11px; word-break: break-word; }
+.lmsg.cont .bubble { border-radius: 14px; }
+.lmsg.mine { align-self: flex-end; }
+.lmsg.mine .line { flex-direction: row-reverse; }
+.lmsg.mine .bubble { background: #4b4320; border-radius: 14px 4px 14px 14px; }
+.lmsg.mine.cont .bubble { border-radius: 14px; }
+.lmsg .time { font-size: 11px; color: var(--sub); white-space: nowrap; }
+.avatar-gap { width: 30px; flex: none; }
+.unseen { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); box-shadow: 0 4px 14px rgba(0, 0, 0, .45); }
+.quick { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; }
+.quick .btn { flex: none; }
 .lchat-form { display: flex; gap: 6px; }
-.room { background: var(--panel2); border: 1px solid transparent; border-radius: 12px; padding: 10px 12px; display: flex; align-items: center; gap: 10px; }
+.room { background: var(--panel2); border: 1px solid transparent; border-radius: 12px; padding: 10px 12px; display: flex; align-items: center; gap: 12px; }
 .room:hover { border-color: var(--line); }
+.room .count { width: 48px; flex: none; text-align: center; line-height: 1.1; }
+.room .count b { display: block; font-size: 24px; font-variant-numeric: tabular-nums; }
+.room .count span { font-size: 12px; color: var(--sub); }
 .room .rname { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.room .meter { height: 6px; background: #10142a; border-radius: 99px; overflow: hidden; margin-top: 6px; }
+.room .meter { height: 5px; background: #10142a; border-radius: 99px; overflow: hidden; margin-top: 6px; }
 .room .meter > span { display: block; height: 100%; background: var(--teal); border-radius: 99px; }
 .room.playing .meter > span { background: var(--violet); }
 @media (prefers-reduced-motion: reduce) {
@@ -158,10 +205,10 @@ th { color: var(--sub); font-weight: 400; white-space: nowrap; }
 }
 
 @media (min-width: 900px) {
-    .lobby:has(.lounge) { display: grid; grid-template-columns: minmax(0, 1fr) 360px; align-items: start; }
+    .lobby:has(.lounge) { display: grid; grid-template-columns: minmax(0, 1fr) 380px; align-items: start; }
     .lobby-main { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
     .lobby .lounge { position: sticky; top: 12px; }
-    .lchat { height: min(420px, calc(100vh - 300px)); min-height: 200px; }
+    .lchat { height: min(440px, calc(100vh - 330px)); min-height: 220px; }
     #app.with-chat { display: grid; grid-template-columns: minmax(0, 1fr) 340px; align-items: start; }
     #app.with-chat #chat { position: sticky; top: 12px; height: calc(100vh - 24px); max-height: 720px; }
 }
@@ -217,6 +264,8 @@ const ABSTAIN = 'abstain';
 const LOBBY_CHAT_MAX = 60;           // 대기실 대화를 화면에 남겨 두는 개수
 const LOBBY_CHAT_GAP_MS = 800;       // 대기실 대화 연속 전송 최소 간격 (도배 방지, 이 화면에서만 막음)
 const LOBBY_CHAT_LEN = 200;          // 대기실 대화 한 번에 보낼 수 있는 글자 수
+const LOBBY_CHAT_GROUP_MS = 120000;  // 같은 사람이 이 시간 안에 이어 말하면 이름을 생략해 묶는다
+const LOBBY_QUICK_SAY = ['👋 안녕하세요', '한 판 ㄱ?', '🍺 짠', 'ㅋㅋㅋㅋ', '잠깐만요'];   // 한 번 누르면 바로 보내는 말
 
 const ROLE_INFO = {
     mafia: { strName: '마피아', strTeam: 'mafia', strIcon: '🗡️', strDesc: '밤마다 같은 편과 의논해 한 명을 내보낸다. 낮에는 시민인 척한다.' },
@@ -281,6 +330,8 @@ let g_mapLobbyPeople = {};     // 지금 방 목록 화면에 있는 사람: 연
 let g_lstLobbyChat = [];       // 대기실 대화 (서버에 저장하지 않아, 이 화면을 연 뒤에 오간 것만 있음)
 let g_tLobbyChatSent = 0;      // 마지막으로 대기실 대화를 보낸 시각 (ms)
 let g_bLobbyChatToEnd = false; // 다음에 그릴 때 대기실 대화를 맨 아래로 내릴지
+let g_nLobbyUnseen = 0;        // 위를 보고 있는 사이 새로 온 대기실 대화 수
+let g_bLobbyPeopleKnown = false; // 접속자 첫 목록을 받았는지 (첫 목록은 들어옴 안내를 하지 않음)
 let g_bComposing = false;      // 한글 등 입력기 조합 중인지
 let g_bRenderLater = false;    // 조합 중이라 미룬 다시 그리기가 있는지
 let g_bRefreshing = false;
@@ -584,6 +635,7 @@ function StopWatch() {
         g_stRealtime = null;
     }
     g_mapLobbyPeople = {};
+    g_bLobbyPeopleKnown = false;
 }
 
 /**
@@ -729,7 +781,7 @@ async function EnterLobby() {
     WatchTopic('lobby', RefreshLobby, IsRemote() ? POLL_REMOTE_MS : POLL_LOCAL_MS * 2, {
         stTrack: stMeTrack,
         fnOnPeople: (mapPeople) => {
-            g_mapLobbyPeople = mapPeople;
+            UpdateLobbyPeople(mapPeople);
             fnRenderLobby();
         },
         fnOnChat: (stChat) => {
@@ -863,7 +915,7 @@ function BuildEntry() {
         EnterLobby();
     };
     return [El('form', { class: 'card', style: 'max-width:420px;margin:8vh auto 0;width:100%', onsubmit: fnSubmit },
-        BuildBrand('최대 15명 · 각자 폰으로 하는 마피아'),
+        BuildBrand('4~15명, 각자 폰으로 하는 마피아'),
         CreateSeg([['new', '처음 왔어요'], ['recover', '복구 코드로 이어 하기']], g_strEntryMode, (strMode) => {
             g_strEntryMode = strMode;
             Render();
@@ -878,6 +930,7 @@ function BuildEntry() {
 // ── 방 목록 (대기실)
 function BuildLobby() {
     const lstShown = g_lstRooms.filter((stRoom) => g_strRoomFilter === 'all' || !stRoom.bPlaying);
+    const stQuick = FindQuickRoom();
     const elCode = El('input', { id: 'joinCode', class: 'input', maxlength: 8, placeholder: '방 코드', 'aria-label': '방 코드' });
     const fnJoinByCode = (evSubmit) => {
         evSubmit.preventDefault();
@@ -896,12 +949,15 @@ function BuildLobby() {
         const bBlocked = (stRoom.bPlaying && !stRoom.bSpectators) || (!stRoom.bPlaying && bFull);
         const nFill = Math.min(100, Math.round(stRoom.nCount / Math.max(1, stRoom.nMax) * 100));
         return El('div', { class: stRoom.bPlaying ? 'room playing' : 'room' },
-            El('div', { class: 'col grow', style: 'gap:0' },
-                El('div', { class: 'row', style: 'gap:6px' },
-                    El('b', { class: 'rname', text: stRoom.strName }),
+            El('div', { class: 'count', 'aria-label': `${stRoom.nMax}명 중 ${stRoom.nCount}명` },
+                El('b', { text: String(stRoom.nCount) }),
+                El('span', { text: `/ ${stRoom.nMax}명` })),
+            El('div', { class: 'col grow', style: 'gap:2px;min-width:0' },
+                El('b', { class: 'rname', text: stRoom.strName }),
+                El('div', { class: 'row wrap', style: 'gap:6px' },
+                    El('span', { class: stRoom.bPlaying ? 'pill violet' : 'pill teal', text: stRoom.bPlaying ? '게임 중' : '모이는 중' }),
                     stRoom.bLocked ? El('span', { class: 'pill amber', text: '🔒 비밀방' }) : null,
-                    El('span', { class: stRoom.bPlaying ? 'pill violet' : 'pill teal', text: stRoom.bPlaying ? '게임 중' : '대기 중' })),
-                El('span', { class: 'small sub', text: `방장 ${stRoom.strHostNick} · ${stRoom.nCount} / ${stRoom.nMax}명` }),
+                    El('span', { class: 'small sub', text: `방장 ${stRoom.strHostNick}` })),
                 El('div', { class: 'meter', 'aria-hidden': 'true' }, El('span', { style: `width:${nFill}%` }))),
             El('button', { class: bBlocked ? 'btn sm' : 'btn sm primary', text: strAction, disabled: bBlocked, onclick: () => OpenRoom(stRoom) }));
     });
@@ -909,39 +965,91 @@ function BuildLobby() {
     const lstMedals = ['🥇', '🥈', '🥉'];
     return [
         El('div', { class: 'row between wrap' },
-            BuildBrand('최대 15명 · 각자 폰으로 하는 마피아'),
+            BuildBrand('4~15명, 각자 폰으로 하는 마피아'),
             El('div', { class: 'row' },
                 El('button', { class: 'btn sm', text: '규칙', onclick: ShowRules }),
-                El('button', { class: 'btn sm', onclick: OpenRank },
+                El('button', { class: 'btn sm me-chip', onclick: OpenRank, 'aria-label': '내 정보와 랭킹' },
+                    CreateAvatar({ strNick: g_stProfile.strNick, nColor: CalcLobbyColor(g_stProfile.strTag) }, 24),
                     El('b', { text: g_stProfile.strNick }),
-                    El('span', { class: 'sub', text: ` #${g_stProfile.strTag} · ${GetTier(g_stProfile.nScore)} · ${g_stProfile.nScore.toLocaleString()}점` })))),
+                    El('span', { class: 'sub', text: `${GetTier(g_stProfile.nScore)} ${g_stProfile.nScore.toLocaleString()}점` })))),
         El('div', { class: 'lobby' },
             El('div', { class: 'lobby-main' },
                 El('section', { class: 'card act' },
-                    El('button', { class: 'btn primary big', text: '+ 방 만들기', onclick: () => Ask('room:create') }),
+                    El('div', { class: 'acts' },
+                        El('button', { class: 'btn primary big', text: '+ 방 만들기', onclick: () => Ask('room:create') }),
+                        El('button', {
+                            class: 'btn big',
+                            text: '빠른 입장',
+                            disabled: !stQuick,
+                            title: stQuick ? `${stQuick.strName} 방으로` : '들어갈 수 있는 공개방이 없어요',
+                            onclick: () => OpenRoom(stQuick)
+                        })),
                     El('form', { class: 'codebox', onsubmit: fnJoinByCode }, elCode, El('button', { class: 'btn', text: '코드로 입장' }))),
                 El('section', { class: 'card rooms' },
                     El('div', { class: 'row between wrap' },
                         El('h2', { text: lstShown.length > 0 ? `열려 있는 방 ${lstShown.length}` : '열려 있는 방' }),
-                        CreateSeg([['all', '전체'], ['waiting', '대기 중만']], g_strRoomFilter, (strFilter) => {
+                        CreateSeg([['all', '전체'], ['waiting', '모이는 중만']], g_strRoomFilter, (strFilter) => {
                             g_strRoomFilter = strFilter;
                             Render();
                         })),
-                    lstRoomRows.length === 0 ? El('p', { class: 'sub', style: 'text-align:center;padding:14px 0', text: '열린 방이 없습니다. 방을 만들어 친구를 부르세요.' }) : lstRoomRows),
+                    lstRoomRows.length === 0 ? El('p', { class: 'sub', style: 'text-align:center;padding:14px 0', text: '아직 열린 방이 없어요. 방을 만들고 초대 링크를 단톡방에 보내 보세요.' }) : lstRoomRows),
                 El('section', { class: 'card rank' },
                     El('div', { class: 'row between' },
                         El('h2', { text: '랭킹' }),
-                        El('button', { class: 'btn sm', text: '전체 보기 · 내 정보', onclick: OpenRank })),
-                    lstTop.length === 0 ? El('span', { class: 'small sub', text: '아직 랭킹에 오른 사람이 없습니다.' }) : lstTop.map((stRow, nIdx) => El('div', { class: 'row between' },
+                        El('button', { class: 'btn sm', text: '전체 보기', onclick: OpenRank })),
+                    lstTop.length === 0 ? El('span', { class: 'small sub', text: '아직 랭킹에 오른 사람이 없어요. 8명 이상 공개방을 끝까지 하면 올라가요.' }) : lstTop.map((stRow, nIdx) => El('div', { class: 'row between' },
                         El('span', {}, El('span', { text: `${lstMedals[nIdx] || `${stRow.nRank}위`} ` }), stRow.strNick, El('span', { class: 'sub small', text: ` #${stRow.strTag}` })),
                         El('b', { text: `${stRow.nScore.toLocaleString()}점` }))))),
             IsRemote() ? BuildLounge() : null)
     ];
 }
 
+/** 빠른 입장할 방: 모이는 중인 공개방 중 자리가 남고 사람이 가장 많은 곳. 없으면 null. */
+function FindQuickRoom() {
+    const lstOpen = g_lstRooms.filter((stRoom) => !stRoom.bPlaying && !stRoom.bLocked && stRoom.nCount < stRoom.nMax);
+    lstOpen.sort((stA, stB) => stB.nCount - stA.nCount);
+    return lstOpen.length > 0 ? lstOpen[0] : null;
+}
+
 /** 대기실 사람 한 명의 아바타 색 번호. 태그 숫자로 정해서 어느 화면에서나 같은 색이 나온다. */
 function CalcLobbyColor(strTag) {
     return Number.parseInt(strTag, 10) || 0;
+}
+
+/** 접속자 목록(연결 키 → 정보 목록)을 "닉네임#태그 → 정보"로 묶는다. 같은 사람이 여러 창으로 열어도 하나. */
+function CalcLobbyPeople(mapPeople) {
+    const mapSeen = new Map();
+    for (const lstMetas of Object.values(mapPeople)) {
+        for (const stMeta of lstMetas.metas || []) {
+            mapSeen.set(`${stMeta.strNick}#${stMeta.strTag}`, stMeta);
+        }
+    }
+    return mapSeen;
+}
+
+/**
+ * 접속자 목록이 바뀌었을 때 들어오고 나간 사람을 대기실 대화에 한 줄씩 남긴다.
+ * 처음 붙었을 때 받은 목록은 원래 있던 사람들이라 알리지 않는다. 나 자신도 알리지 않는다.
+ */
+function UpdateLobbyPeople(mapPeople) {
+    const mapBefore = CalcLobbyPeople(g_mapLobbyPeople);
+    const mapAfter = CalcLobbyPeople(mapPeople);
+    g_mapLobbyPeople = mapPeople;
+    if (!g_bLobbyPeopleKnown) {
+        g_bLobbyPeopleKnown = true;
+        return;
+    }
+    const strMe = `${g_stProfile.strNick}#${g_stProfile.strTag}`;
+    for (const [strKey, stMeta] of mapAfter) {
+        if (!mapBefore.has(strKey) && strKey !== strMe) {
+            AddLobbyNotice(`${String(stMeta.strNick || '?').slice(0, 10)}님이 들어왔어요`);
+        }
+    }
+    for (const [strKey, stMeta] of mapBefore) {
+        if (!mapAfter.has(strKey) && strKey !== strMe) {
+            AddLobbyNotice(`${String(stMeta.strNick || '?').slice(0, 10)}님이 나갔어요`);
+        }
+    }
 }
 
 /**
@@ -950,13 +1058,7 @@ function CalcLobbyColor(strTag) {
  */
 function BuildLounge() {
     const strMe = `${g_stProfile.strNick}#${g_stProfile.strTag}`;
-    const mapSeen = new Map();
-    for (const lstMetas of Object.values(g_mapLobbyPeople)) {
-        for (const stMeta of lstMetas.metas || []) {
-            mapSeen.set(`${stMeta.strNick}#${stMeta.strTag}`, stMeta);
-        }
-    }
-    const lstPeople = [...mapSeen.entries()].sort((stA, stB) => {
+    const lstPeople = [...CalcLobbyPeople(g_mapLobbyPeople).entries()].sort((stA, stB) => {
         if (stA[0] === strMe) {
             return -1;
         }
@@ -973,45 +1075,109 @@ function BuildLounge() {
             El('span', { text: strNick }),
             El('span', { class: 'sub small', text: `#${strTag}` }));
     });
-    const lstChatEls = g_lstLobbyChat.map((stChat) => El('div', { class: stChat.bMine ? 'msg mine' : 'msg' },
-        stChat.bMine ? null : El('div', { class: 'who', text: `${stChat.strNick} #${stChat.strTag}` }),
-        El('span', { class: 'bubble', text: stChat.strText })));
+    const lstChatEls = g_lstLobbyChat.map((stChat, nIdx) => BuildLobbyChatItem(stChat, nIdx > 0 ? g_lstLobbyChat[nIdx - 1] : null));
     const elInput = El('input', { id: 'lobbyChatInput', class: 'input', maxlength: LOBBY_CHAT_LEN, placeholder: '대기실에 한마디', 'aria-label': '대기실 대화 입력', autocomplete: 'off' });
     const fnSubmit = (evSubmit) => {
         evSubmit.preventDefault();
-        SendLobbyChat(elInput);
+        if (SendLobbyChat(elInput.value)) {
+            elInput.value = '';
+            Render();
+        }
+    };
+    const fnOnScroll = (evScroll) => {
+        if (g_nLobbyUnseen > 0 && IsLobbyChatAtEnd(evScroll.target)) {
+            g_nLobbyUnseen = 0;
+            const elUnseen = document.getElementById('lobbyUnseen');
+            if (elUnseen) {
+                elUnseen.remove();
+            }
+        }
+    };
+    const fnShowNew = () => {
+        const elChat = document.getElementById('lobbyChat');
+        elChat.scrollTop = elChat.scrollHeight;
     };
     return El('section', { class: 'card lounge', 'aria-label': '대기실' },
         El('div', { class: 'row between' },
             El('h2', { text: '대기실' }),
             El('span', { class: 'live', text: lstPeople.length > 0 ? `${lstPeople.length}명 접속 중` : '확인하는 중…' })),
         El('div', { class: 'people' }, lstPersonEls),
-        El('div', { id: 'lobbyChat', class: 'lchat', 'aria-live': 'polite' },
-            lstChatEls.length > 0 ? lstChatEls : El('p', { class: 'empty', text: '아직 대화가 없어요.\n먼저 인사해 보세요 👋' })),
+        El('div', { class: 'lchat-wrap' },
+            El('div', { id: 'lobbyChat', class: 'lchat', 'aria-live': 'polite', onscroll: fnOnScroll },
+                lstChatEls.length > 0 ? lstChatEls : El('p', { class: 'empty', text: '아직 조용해요.\n아래 버튼으로 먼저 인사해 보세요.' })),
+            g_nLobbyUnseen > 0 ? El('button', { id: 'lobbyUnseen', class: 'btn sm primary unseen', text: `새 대화 ${g_nLobbyUnseen}개`, onclick: fnShowNew }) : null),
+        El('div', { class: 'quick' }, LOBBY_QUICK_SAY.map((strSay) => El('button', {
+            class: 'btn sm',
+            text: strSay,
+            onclick: () => {
+                if (SendLobbyChat(strSay)) {
+                    Render();
+                }
+            }
+        }))),
         El('form', { class: 'lchat-form', onsubmit: fnSubmit }, elInput, El('button', { class: 'btn primary', text: '보내기' })),
-        El('span', { class: 'small sub', text: '대기실 대화는 저장되지 않아요. 지금 접속한 사람끼리만 보여요.' }));
+        El('span', { class: 'small sub', text: '대화는 저장되지 않고, 지금 대기실에 있는 사람에게만 보여요.' }));
 }
 
-/** 입력란의 글을 대기실에 보낸다. 너무 빨리 이어 보내면 막는다. */
-function SendLobbyChat(elInput) {
-    const strText = elInput.value.trim().slice(0, LOBBY_CHAT_LEN);
+/** 대기실 대화 한 줄. 같은 사람이 2분 안에 이어 말하면 이름·아바타를 생략해 묶는다. */
+function BuildLobbyChatItem(stChat, stPrev) {
+    if (stChat.bNotice) {
+        return El('div', { class: 'msg sys', text: stChat.strText });
+    }
+    const bCont = stPrev !== null
+        && !stPrev.bNotice
+        && stPrev.strNick === stChat.strNick
+        && stPrev.strTag === stChat.strTag
+        && stChat.tAt - stPrev.tAt < LOBBY_CHAT_GROUP_MS;
+    const strTime = new Date(stChat.tAt).toLocaleTimeString('ko-KR', { hour: 'numeric', minute: '2-digit' });
+    const elLine = El('div', { class: 'line' },
+        El('span', { class: 'bubble', text: stChat.strText }),
+        El('span', { class: 'time', text: strTime }));
+    let strClass = stChat.bMine ? 'lmsg mine' : 'lmsg';
+    if (bCont) {
+        strClass += ' cont';
+    }
+    if (stChat.bMine) {
+        return El('div', { class: strClass }, elLine);
+    }
+    return El('div', { class: strClass },
+        bCont ? El('span', { class: 'avatar-gap' }) : CreateAvatar({ strNick: stChat.strNick, nColor: CalcLobbyColor(stChat.strTag) }, 30),
+        El('div', { class: 'col', style: 'gap:2px;min-width:0' },
+            bCont ? null : El('span', { class: 'who', text: `${stChat.strNick} #${stChat.strTag}` }),
+            elLine));
+}
+
+/** 대기실 대화 목록이 맨 아래(새 글이 보이는 곳)에 있는지. 목록이 아직 없으면 true. */
+function IsLobbyChatAtEnd(elChat) {
+    if (!elChat) {
+        return true;
+    }
+    return elChat.scrollHeight - elChat.scrollTop - elChat.clientHeight < 40;
+}
+
+/**
+ * 대기실에 글을 보낸다. 너무 빨리 이어 보내면 막는다.
+ * @return 보냈으면 true (부른 쪽이 입력란을 비우고 다시 그린다)
+ */
+function SendLobbyChat(strRaw) {
+    const strText = String(strRaw).trim().slice(0, LOBBY_CHAT_LEN);
     if (!strText) {
-        return;
+        return false;
     }
     if (Date.now() - g_tLobbyChatSent < LOBBY_CHAT_GAP_MS) {
         ShowToast('조금 천천히 보내 주세요');
-        return;
+        return false;
     }
     const stChat = { strNick: g_stProfile.strNick, strTag: g_stProfile.strTag, strText: strText };
     if (!g_stRealtime || !g_stRealtime.SendChat(stChat)) {
         ShowToast('대기실에 연결하는 중이에요. 잠시 뒤 다시 보내 주세요');
-        return;
+        return false;
     }
     g_tLobbyChatSent = Date.now();
-    elInput.value = '';
     g_bLobbyChatToEnd = true;
+    g_nLobbyUnseen = 0;
     AddLobbyChat(stChat, true);
-    Render();
+    return true;
 }
 
 /**
@@ -1023,16 +1189,31 @@ function AddLobbyChat(stChat, bMine) {
     if (!strText) {
         return false;
     }
-    g_lstLobbyChat.push({
+    PushLobbyLine({
         strNick: String(stChat.strNick || '?').slice(0, 10),
         strTag: String(stChat.strTag || '').slice(0, 6),
         strText: strText,
-        bMine: bMine
-    });
+        bMine: bMine,
+        bNotice: false,
+        tAt: Date.now()
+    }, bMine);
+    return true;
+}
+
+/** 들어옴·나감 같은 안내 한 줄을 대기실 대화에 넣는다. */
+function AddLobbyNotice(strText) {
+    PushLobbyLine({ strText: strText, bNotice: true, tAt: Date.now() }, false);
+}
+
+/** 대화 목록 끝에 붙이고 오래된 것은 버린다. 남의 글이 왔는데 위를 보고 있으면 새 대화 수를 센다. */
+function PushLobbyLine(stLine, bMine) {
+    if (!bMine && !IsLobbyChatAtEnd(document.getElementById('lobbyChat'))) {
+        g_nLobbyUnseen++;
+    }
+    g_lstLobbyChat.push(stLine);
     if (g_lstLobbyChat.length > LOBBY_CHAT_MAX) {
         g_lstLobbyChat.splice(0, g_lstLobbyChat.length - LOBBY_CHAT_MAX);
     }
-    return true;
 }
 
 /** 방에 들어간다. 비밀방이면 비밀번호부터 묻는다. */
