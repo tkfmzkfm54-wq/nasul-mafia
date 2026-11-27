@@ -272,6 +272,14 @@ button.person:focus-visible { outline: 2px solid var(--amber); outline-offset: 2
     .float-emoji { animation: fade-out 1.5s ease-out forwards; }
     @keyframes fade-out { 0%, 70% { opacity: 1; } 100% { opacity: 0; } }
 }
+.liar-card { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 16px 12px; border-radius: 18px; text-align: center; background: var(--glass); border: 1px solid var(--glass-line); }
+.liar-card .word { font-size: 30px; font-weight: 800; letter-spacing: -.5px; color: var(--amber); }
+.liar-card.liar { border-color: #ff4f86; background: rgba(255, 79, 134, .1); }
+.liar-card.liar .word { color: #ff7fa6; }
+.liar-order { display: flex; flex-wrap: wrap; gap: 6px; list-style: none; margin: 0; padding: 0; }
+.liar-order li { padding: 3px 11px; border-radius: 999px; background: rgba(255, 255, 255, .06); font-size: 14px; }
+.liar-order li.now { background: var(--amber); color: #2b1804; font-weight: 700; }
+.liar-order li.done { opacity: .5; }
 .pen-result { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 16px 10px; background: rgba(0, 0, 0, .22); border-radius: 14px; text-align: center; }
 .pen-text { font-size: 28px; color: var(--amber); }
 .guide { background: rgba(0, 0, 0, .22); border-radius: 12px; padding: 10px 12px; font-size: 14px; }
@@ -415,6 +423,10 @@ const TEAM_INFO = {
 };
 const PHASE_NAME = {
     lobby: '대기 중',
+    reveal: '제시어 확인',
+    hint: '설명',
+    discuss: '토론',
+    guess: '라이어의 마지막 기회',
     discussion: '토론',
     night: '밤',
     morning: '아침 발표',
@@ -1014,9 +1026,9 @@ function Render() {
     } else if (strPhase === 'lobby') {
         lstNodes = BuildWaitRoom();
     } else if (strPhase === 'ended') {
-        lstNodes = BuildEnd();
+        lstNodes = g_stView.strMode === 'liar' ? BuildLiarEnd() : BuildEnd();
     } else {
-        lstNodes = BuildGame();
+        lstNodes = g_stView.strMode === 'liar' ? BuildLiarGame() : BuildGame();
     }
     // 다시 그려도 대기실 대화 스크롤은 그대로. 맨 아래를 보고 있었으면 새 글을 따라 내려간다.
     const elOldChat = document.getElementById('lobbyChat');
@@ -1201,6 +1213,7 @@ function BuildRoomRow(stRoom) {
         El('div', { class: 'info' },
             El('span', { class: 'rname', text: stRoom.bLocked ? `🔒 ${stRoom.strName}` : stRoom.strName }),
             El('span', { class: 'meta' },
+                stRoom.strMode === 'liar' ? El('span', { text: '🤥 라이어 · ' }) : null,
                 stRoom.bPlaying ? El('span', { class: 'playing', text: '게임 중 · ' }) : null,
                 `방장 ${stRoom.strHostNick}`),
             BuildRoomNicks(stRoom.lstNicks || [], stRoom.strHostNick)),
@@ -1772,6 +1785,7 @@ function SaveSetting(stPatch) {
 
 function BuildSettings(stView, bHost) {
     const stSet = stView.stSettings;
+    const bLiarMode = stSet.strMode === 'liar';
     const bLock = !bHost;
     const nMin = g_stHello.stLimits.nMin;
     const nMax = g_stHello.stLimits.nMax;
@@ -1807,6 +1821,7 @@ function BuildSettings(stView, bHost) {
             El('h2', { text: '방 설정' }),
             El('span', { class: 'pill', text: bHost ? '방장만 바꿀 수 있음' : '방장이 정함' })),
         El('div', { class: 'setrow' }, El('span', { class: 'label', text: '방 이름' }), El('div', { class: 'grow' }, elName)),
+        El('div', { class: 'setrow' }, El('span', { class: 'label', text: '게임 종류' }), CreateSeg([['mafia', '🗡️ 마피아'], ['liar', '🤥 라이어']], stSet.strMode || 'mafia', (strMode) => SaveSetting({ strMode: strMode }), bLock)),
         El('div', { class: 'setrow' },
             El('span', { class: 'label', text: '최대 인원' }),
             El('button', { class: 'btn sm step', text: '−', 'aria-label': '최대 인원 줄이기', disabled: bLock || stSet.nMaxPlayers <= Math.max(nMin, stView.lstPlayers.length), onclick: () => SaveSetting({ nMaxPlayers: stSet.nMaxPlayers - 1 }) }),
@@ -1816,19 +1831,25 @@ function BuildSettings(stView, bHost) {
         El('div', { class: 'setrow' },
             El('span', { class: 'label', text: '비밀번호' }),
             bHost ? elPw : El('span', { text: stSet.bLocked ? '비밀방' : '공개방' })),
-        El('div', { class: 'setrow' }, El('span', { class: 'label', text: '낮 토론' }), CreateSeg([[60, '60초'], [90, '90초'], [120, '120초']], stSet.nDiscussionSec, (nSec) => SaveSetting({ nDiscussionSec: nSec }), bLock)),
+        El('div', { class: 'setrow' }, El('span', { class: 'label', text: bLiarMode ? '토론' : '낮 토론' }), CreateSeg([[60, '60초'], [90, '90초'], [120, '120초']], stSet.nDiscussionSec, (nSec) => SaveSetting({ nDiscussionSec: nSec }), bLock)),
+        bLiarMode ? El('div', { class: 'setrow' }, El('span', { class: 'label', text: '주제' }),
+            CreateSeg([['random', '🎲 아무거나']].concat((g_stHello.lstLiarTopics || []).map((stTopic) => [stTopic.strKey, stTopic.strName])), stSet.strLiarTopic || 'random', (strTopic) => SaveSetting({ strLiarTopic: strTopic }), bLock)) : null,
+        bLiarMode ? El('div', { class: 'setrow' }, El('span', { class: 'label', text: '설명 바퀴' }), CreateSeg([[1, '한 바퀴'], [2, '두 바퀴']], stSet.nLiarRounds || 1, (nRounds) => SaveSetting({ nLiarRounds: nRounds }), bLock)) : null,
+        bLiarMode ? El('div', { class: 'setrow' }, El('span', { class: 'label', text: '바보 라이어' }), fnBool('bFoolLiar', '켬', '끔'),
+            El('span', { class: 'small sub', text: '켜면 라이어도 다른 제시어를 받고 자기가 라이어인 줄 몰라요' })) : null,
         El('div', { class: 'setrow' }, El('span', { class: 'label', text: '투표 방식' }), fnBool('bOpenVote', '공개 (득표 수 보임)', '익명')),
-        El('div', { class: 'setrow' }, El('span', { class: 'label', text: '탈락자 역할' }), fnBool('bRevealRole', '공개', '숨김')),
+        bLiarMode ? null : El('div', { class: 'setrow' }, El('span', { class: 'label', text: '탈락자 역할' }), fnBool('bRevealRole', '공개', '숨김')),
         El('div', { class: 'setrow' }, El('span', { class: 'label', text: '관전' }), fnBool('bSpectators', '허용', '막기')),
-        El('div', { class: 'setrow' }, El('span', { class: 'label', text: '점수 반영' }), fnBool('bRanked', '켬', '끔')),
-        El('div', { class: 'setrow' }, El('span', { class: 'label', text: '확장 역할' }), fnBool('bExpansion', '켬', '끔')),
+        bLiarMode ? null : El('div', { class: 'setrow' }, El('span', { class: 'label', text: '점수 반영' }), fnBool('bRanked', '켬', '끔')),
+        bLiarMode ? null : El('div', { class: 'setrow' }, El('span', { class: 'label', text: '확장 역할' }), fnBool('bExpansion', '켬', '끔')),
         El('div', { class: 'setrow', style: 'align-items:flex-start' },
             El('span', { class: 'label', text: '진 팀 벌칙' }),
             bHost
                 ? El('textarea', { id: 'setPenalties', class: 'input', rows: 4, style: 'flex:1;min-width:200px;resize:vertical', 'aria-label': '벌칙 목록, 한 줄에 하나', text: (stSet.lstPenalties || []).join('\n'), onchange: (evChange) => SaveSetting({ lstPenalties: evChange.target.value.split('\n') }) })
                 : El('span', { class: 'small', style: 'flex:1', text: (stSet.lstPenalties || []).join(' · ') })),
-        El('div', { class: 'setrow' }, El('span', { class: 'label', text: '역할 나누기' }), fnBool('bAutoRoles', '추천대로 자동', '직접 설정')),
-        El('div', { class: 'col', style: 'background:var(--panel2);border-radius:12px;padding:10px' },
+        bLiarMode ? El('span', { class: 'small sub', text: `라이어 게임은 ${g_stHello.stLimits.nLiarMin || 3}명부터, 랭킹 점수 없이 해요.` }) : null,
+        bLiarMode ? null : El('div', { class: 'setrow' }, El('span', { class: 'label', text: '역할 나누기' }), fnBool('bAutoRoles', '추천대로 자동', '직접 설정')),
+        bLiarMode ? null : El('div', { class: 'col', style: 'background:var(--panel2);border-radius:12px;padding:10px' },
             lstRoleRows,
             El('div', { class: 'row between' }, El('span', { text: `${ROLE_INFO.citizen.strIcon} 시민 (남는 인원)` }), El('b', { text: `${stView.mapRoleCounts.citizen}명` })),
             El('span', { class: 'small sub', text: `지금 ${Math.max(stView.lstPlayers.length, nMin)}명 기준` }),
@@ -2016,6 +2037,155 @@ function BuildGame() {
     ];
 }
 
+/** 라이어 판 게임 화면: 내 제시어 카드, 설명 순서, 투표, 라이어의 마지막 기회. */
+function BuildLiarGame() {
+    const stView = g_stView;
+    const stMe = stView.stMe;
+    const stLiar = stView.stLiar;
+    const strPhase = stView.strPhase;
+    const bHost = stView.strHostId === stMe.strId;
+    const bPlayer = !stMe.bSpectator;
+    const fnNick = (strId) => {
+        const stFound = stView.lstPlayers.find((stPlayer) => stPlayer.strId === strId);
+        return stFound ? stFound.strNick : '?';
+    };
+    let elCard = El('div', { class: 'liar-card' }, El('span', { class: 'sub', text: `주제: ${stLiar.strTopicName}` }), El('b', { class: 'word', text: '관전 중' }));
+    if (bPlayer && stLiar.bLiar) {
+        elCard = El('div', { class: 'liar-card liar' },
+            El('span', { class: 'sub', text: `주제: ${stLiar.strTopicName}` }),
+            El('b', { class: 'word', text: '🤥 당신은 라이어' }),
+            El('span', { class: 'small sub', text: '제시어를 모르는 걸 들키지 않게 남의 설명에 맞춰 말하세요.' }));
+    } else if (bPlayer) {
+        elCard = El('div', { class: 'liar-card' },
+            El('span', { class: 'sub', text: `주제: ${stLiar.strTopicName}` }),
+            El('b', { class: 'word', text: stLiar.strWord || '?' }),
+            El('span', { class: 'small sub', text: stLiar.bFool ? '바보 라이어 판: 라이어도 다른 제시어를 받았어요. 내 것이 진짜인지는 몰라요.' : '라이어에게 제시어를 들키지 않게, 너무 쉽게 말하지 마세요.' }));
+    }
+    let strHint = '';
+    const lstExtra = [];
+    const lstActions = [];
+    if (strPhase === 'reveal') {
+        strHint = '제시어를 확인하세요. 곧 설명이 시작돼요.';
+    } else if (strPhase === 'hint') {
+        const bMyTurn = stLiar.strSpeaker === stMe.strId;
+        strHint = bMyTurn ? '내 차례! 제시어를 한마디로 설명하세요 (말로 해도, 대화창에 써도 돼요)' : `${fnNick(stLiar.strSpeaker)}님이 설명하는 중`;
+        const nPos = stLiar.nTurn % stLiar.lstOrder.length;
+        lstExtra.push(El('ol', { class: 'liar-order', 'aria-label': '설명 순서' }, stLiar.lstOrder.map((strId, nIdx) => {
+            let strClass = '';
+            if (nIdx === nPos) {
+                strClass = 'now';
+            } else if (nIdx < nPos) {
+                strClass = 'done';
+            }
+            return El('li', { class: strClass, text: `${nIdx + 1}. ${fnNick(strId)}` });
+        })));
+        lstExtra.push(El('span', { class: 'small sub', text: `차례 ${stLiar.nTurn + 1} / ${stLiar.nTurns}` }));
+        if (bMyTurn) {
+            lstActions.push(El('button', { class: 'btn primary grow', text: '다 말했어요 (다음 사람)', onclick: () => Ask('liar:pass') }));
+        }
+    } else if (strPhase === 'discuss') {
+        strHint = '자유 토론 · 누가 라이어인지 이야기하세요';
+    } else if (strPhase === 'vote') {
+        strHint = bPlayer ? '라이어라고 생각하는 사람을 누르세요 (끝나기 전까지 바꿀 수 있어요)' : '투표 중';
+        lstExtra.push(El('span', { class: 'small sub', text: `투표 ${stLiar.nVoted} / ${stView.lstPlayers.length}명` }));
+    } else if (strPhase === 'guess') {
+        const bMeLiar = stLiar.strLiarId === stMe.strId;
+        strHint = bMeLiar ? '들켰어요! 제시어를 맞히면 이겨요' : `${fnNick(stLiar.strLiarId)}님이 제시어를 맞히는 중…`;
+        if (bMeLiar && !stLiar.bGuessed) {
+            const elGuess = El('input', { id: 'liarGuess', class: 'input', maxlength: 20, placeholder: '제시어는?', 'aria-label': '제시어 맞히기' });
+            lstExtra.push(El('form', { class: 'composer', onsubmit: (evSubmit) => {
+                evSubmit.preventDefault();
+                Ask('liar:guess', { strGuess: elGuess.value });
+            } }, elGuess, El('button', { text: '정답 내기' })));
+        }
+    }
+    const lstCards = stView.lstPlayers.map((stPlayer) => {
+        const bMe = stPlayer.strId === stMe.strId;
+        let strStatus = '';
+        if (strPhase === 'hint' && stPlayer.strId === stLiar.strSpeaker) {
+            strStatus = '설명 중';
+        } else if (strPhase === 'guess' && stPlayer.strId === stLiar.strLiarId) {
+            strStatus = '라이어!';
+        } else if (!stPlayer.bConnected) {
+            strStatus = '연결 끊김';
+        }
+        const bCanPick = strPhase === 'vote' && bPlayer && !bMe;
+        return BuildPlayerCard(stPlayer, {
+            strStatus: strStatus,
+            strBadge: stPlayer.nVotes ? `${stPlayer.nVotes}표` : '',
+            strBadgeClass: 'red',
+            bPicked: strPhase === 'vote' && stMe.strVote === stPlayer.strId,
+            bSpot: strPhase === 'guess' && stPlayer.strId === stLiar.strLiarId,
+            bCanPick: bCanPick,
+            fnPick: bCanPick ? (stPicked) => Ask('vote', { strTarget: stPicked.strId }) : null
+        });
+    });
+    if (CanReact()) {
+        lstActions.push(BuildReactBar());
+    }
+    if (bHost) {
+        lstActions.push(El('button', { class: 'btn sm danger', text: '게임 끝내기', onclick: ConfirmAbort }));
+    }
+    return [
+        El('div', { class: 'row between' },
+            El('div', { class: 'col grow', style: 'gap:0' },
+                El('h2', { text: `🤥 라이어 · ${PHASE_NAME[strPhase] || ''}` }),
+                El('span', { class: 'small sub', text: `${stView.lstPlayers.length}명${stView.nSpectators ? ` · 관전 ${stView.nSpectators}명` : ''}` })),
+            El('span', { class: 'timer', id: 'timer' })),
+        elCard,
+        El('div', { class: 'announce', 'aria-live': 'polite', text: stView.strAnnounce }),
+        BuildTabs('플레이어'),
+        El('section', { class: 'card tabbed' },
+            El('span', { class: 'hint', text: strHint }),
+            lstExtra,
+            El('div', { class: 'grid' }, lstCards)),
+        lstActions.length > 0 ? El('div', { class: 'bottom' }, El('div', { class: 'row wrap' }, lstActions)) : null
+    ];
+}
+
+/** 라이어 판 결과 화면: 승패, 라이어·제시어 공개, 투표 결과, 벌칙. */
+function BuildLiarEnd() {
+    const stView = g_stView;
+    const stResult = stView.stResult;
+    const bHost = stView.strHostId === stView.stMe.strId;
+    const fnNick = (strId) => {
+        const stLine = stResult.lstLines.find((stEach) => stEach.strId === strId);
+        return stLine ? stLine.strNick : '?';
+    };
+    let strTitle = '게임이 중단되었습니다';
+    if (stResult.strWinner === 'liar') {
+        strTitle = '🤥 라이어 승리!';
+    } else if (stResult.strWinner === 'town') {
+        strTitle = '🎉 시민 승리!';
+    }
+    const lstVotes = Object.entries(stResult.mapVoteCount || {}).sort((stA, stB) => stB[1] - stA[1]);
+    let strGuess = '라이어가 지목되지 않았어요';
+    if (stResult.strAccused === stResult.strLiarId) {
+        strGuess = stResult.strGuess === null ? '답을 내지 못했어요' : `"${stResult.strGuess}" → ${stResult.bGuessRight ? '정답!' : '오답'}`;
+    }
+    return [
+        El('div', { class: 'card', style: 'text-align:center' },
+            El('h1', { text: strTitle }),
+            El('span', { class: 'sub', text: `주제: ${stResult.strTopicName}` })),
+        BuildTabs('결과'),
+        El('section', { class: 'card tabbed' },
+            El('div', { class: 'liar-card' },
+                El('span', { class: 'sub', text: '제시어' }),
+                El('b', { class: 'word', text: stResult.strWord }),
+                stResult.strFoolWord ? El('span', { class: 'small sub', text: `라이어가 받은 제시어: ${stResult.strFoolWord}` }) : null),
+            El('div', { class: 'row between' }, El('span', { text: '라이어' }), El('b', { text: `🤥 ${fnNick(stResult.strLiarId)}` })),
+            El('div', { class: 'row between' }, El('span', { text: '라이어의 답' }), El('b', { text: strGuess })),
+            lstVotes.length > 0 ? El('div', { class: 'small sub', text: `투표: ${lstVotes.map((lstEach) => `${fnNick(lstEach[0])} ${lstEach[1]}표`).join(' · ')}` }) : null,
+            El('span', { class: 'small sub', text: '라이어 게임은 랭킹 점수에 들어가지 않아요.' })),
+        BuildPenaltyCard(stView, bHost),
+        El('div', { class: 'bottom' }, El('div', { class: 'row' },
+            bHost
+                ? El('button', { class: 'btn primary grow', text: '한 판 더 (대기실로)', onclick: () => Ask('game:back') })
+                : El('span', { class: 'small sub grow', text: '방장이 대기실로 돌아가면 함께 이동합니다.' }),
+            El('button', { class: 'btn', text: '방 나가기', onclick: () => Ask('room:leave') })))
+    ];
+}
+
 function OnPickPlayer(stPlayer) {
     if (g_stView.strPhase === 'night') {
         Ask('night:act', { strKind: g_strNightKind, strTarget: stPlayer.strId });
@@ -2095,6 +2265,9 @@ function ShowRules() {
             El('h2', { text: '규칙' }),
             El('button', { class: 'btn sm', text: '닫기', onclick: CloseModal })),
         El('h3', { text: '진행 순서' }),
+        El('h3', { text: '🤥 라이어 게임 (방 설정에서 게임 종류로 고름)' }),
+        El('span', { class: 'small', text: '라이어 한 명만 빼고 모두 같은 제시어를 받습니다(라이어는 주제만 봄). 순서대로 한마디씩 설명하고, 토론 뒤 라이어를 투표합니다. 다른 사람이 지목되거나 표가 같으면 라이어 승리. 라이어가 지목되면 제시어를 맞힐 기회가 있고, 맞히면 라이어 승리·틀리면 시민 승리. 바보 라이어를 켜면 라이어도 다른 제시어를 받아 자기가 라이어인 줄 모릅니다.' }),
+        El('h3', { text: '🗡️ 마피아 진행 순서' }),
         El('span', { class: 'small', text: '1일차 낮은 인사만 하고 밤이 됩니다. 그 뒤로는 밤 → 아침 발표 → 토론 → 투표 → 최후 변론 → 찬반 투표 → 처형 결과가 되풀이됩니다. 투표에서 혼자 가장 많은 표를 받은 사람만 지목되고(동수는 무효), 찬성이 반대보다 많아야 처형됩니다.' }),
         El('h3', { text: '기본 역할' }),
         El('div', { class: 'roles' }, lstBasic.map(BuildRoleCard)),
@@ -2456,7 +2629,20 @@ function BuildAlertButton(strClass) {
  * 같은 방의 앞 상태와 단계·날짜가 같으면 아무것도 안 한다.
  */
 function NotifyPhaseChange(stPrev, stNow) {
-    if (!stPrev || (stPrev.strPhase === stNow.strPhase && stPrev.nDay === stNow.nDay)) {
+    if (!stPrev) {
+        return;
+    }
+    // 라이어 설명은 단계 이름이 같은 채로 차례만 바뀌므로 따로 본다
+    const stLiar = stNow.stLiar;
+    if (stLiar && stNow.strPhase === 'hint' && stLiar.strSpeaker === stNow.stMe.strId && !(stPrev.stLiar && stPrev.stLiar.strSpeaker === stNow.stMe.strId)) {
+        PlayAlert();
+        return;
+    }
+    if (stLiar && stNow.strPhase === 'guess' && stPrev.strPhase !== 'guess' && stLiar.strLiarId === stNow.stMe.strId) {
+        PlayAlert();
+        return;
+    }
+    if (stPrev.strPhase === stNow.strPhase && stPrev.nDay === stNow.nDay) {
         return;
     }
     const strPhase = stNow.strPhase;
