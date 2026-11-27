@@ -4,6 +4,19 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#131829">
+<meta name="description" content="방 코드로 모여 각자 폰으로 하는 마피아 게임. 4~15명, 가입 없이 바로.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="나술 마피아">
+<meta property="og:description" content="방 코드로 모여 각자 폰으로 하는 마피아. 4~15명, 가입 없이 바로.">
+<meta property="og:image" content="https://tkfmzkfm54-wq.github.io/dalbam-mafia/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:url" content="https://tkfmzkfm54-wq.github.io/dalbam-mafia/">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="나술 마피아">
 <title>나술 마피아</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -240,6 +253,15 @@ th { color: var(--sub); font-weight: 400; white-space: nowrap; }
 .people { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
 .person { display: inline-flex; align-items: center; gap: 6px; flex: none; padding: 3px 11px 3px 3px; border-radius: 999px; background: rgba(255, 255, 255, .06); font-size: 13.5px; }
 .person.me .avatar { box-shadow: 0 0 0 2px var(--bg), 0 0 0 3.5px var(--teal); }
+button.person { border: 0; color: inherit; font: inherit; font-size: 13.5px; cursor: pointer; }
+button.person:hover { background: rgba(255, 255, 255, .12); }
+button.person:focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
+.person.muted { opacity: .45; }
+.person .call { font-size: 12px; color: var(--amber); font-weight: 700; margin-left: 2px; }
+.replay { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.replay .rp-night { background: rgba(0, 0, 0, .22); border-radius: 12px; padding: 10px 12px; }
+.replay .rp-night ul { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; font-size: 14px; }
+.replay .rp-day { font-size: 14px; color: var(--sub); padding: 0 4px; }
 .lchat-wrap { position: relative; }
 .lchat { height: 300px; overflow-y: auto; border-radius: 16px; background: rgba(0, 0, 0, .22); padding: 14px 12px; display: flex; flex-direction: column; gap: 8px; }
 .lchat .empty { margin: auto; text-align: center; color: var(--sub); font-size: 14px; white-space: pre-line; line-height: 1.6; }
@@ -338,6 +360,12 @@ const LOBBY_CHAT_MAX = 60;           // 대기실 대화를 화면에 남겨 두
 const LOBBY_CHAT_GAP_MS = 800;       // 대기실 대화 연속 전송 최소 간격 (도배 방지, 이 화면에서만 막음)
 const LOBBY_CHAT_LEN = 200;          // 대기실 대화 한 번에 보낼 수 있는 글자 수
 const LOBBY_CHAT_GROUP_MS = 120000;  // 같은 사람이 이 시간 안에 이어 말하면 이름을 생략해 묶는다
+const ALERT_KEY = 'nasul_alert';     // 'off'면 진동·소리 알림 끔
+const MUTED_KEY = 'nasul_muted';     // 대기실에서 말을 숨긴 사람 (닉네임#태그 목록, 이 기기에만)
+const INVITE_GAP_MS = 15000;         // 같은 사람을 다시 부를 수 있는 간격
+// 대화에서 가리는 심한 욕. 친구끼리 쓰는 앱이라 꼭 필요한 것만 둔다. 띄어쓰기 허용은 자음만 쓴 것(ㅅ ㅂ)뿐이다
+// ("다시 발표"처럼 낱말 사이가 걸리지 않게).
+const BAD_WORD_REGEX = /[씨시ㅆ][발빨]|[ㅅㅆ]\s*ㅂ|병신|ㅂ\s*ㅅ|좆|좃|존나|지랄|ㅈ\s*ㄹ|개새[끼기]|느금|니애미|엠창|썅|fuck|shit/gi;
 const NARROW_MEDIA = '(max-width: 899px)';   // 이 폭 이하면 방 목록 화면을 탭으로 나눈다 (스타일의 900px 경계와 같음)
 const LOBBY_QUICK_SAY = ['👋 안녕', '한 판 ㄱ?', '🍺 짠'];   // 한 번 누르면 바로 보내는 말
 
@@ -407,6 +435,9 @@ let g_bLobbyChatToEnd = false; // 다음에 그릴 때 대기실 대화를 맨 �
 let g_nLobbyUnseen = 0;        // 위를 보고 있는 사이 새로 온 대기실 대화 수
 let g_strLobbyTab = 'rooms';   // 폰에서 보고 있는 탭: rooms | lounge (넓은 화면은 탭 없이 둘 다 보임)
 let g_nLoungeUnread = 0;       // 폰에서 방 탭을 보는 사이 대기실에 온 대화 수 (탭에 점 표시)
+let g_setMuted = new Set(JSON.parse(localStorage.getItem(MUTED_KEY) || '[]'));
+let g_mapInviteSent = {};      // 부른 사람(닉네임#태그) → 부른 시각 (ms)
+let g_ctxAudio = null;         // 알림 소리용. 브라우저가 사용자 동작 뒤에만 소리를 허락해서 첫 터치 때 만든다
 let g_stLobbyPeek = null;      // 방 대기 화면에서 대기실 접속자만 엿보는 연결 (나는 목록에 올리지 않음)
 let g_mapLobbyPeek = {};       // 그 연결로 받은 대기실 접속자: 연결 키 → [{ strNick, strTag }]
 let g_bLobbyPeopleKnown = false; // 접속자 첫 목록을 받았는지 (첫 목록은 들어옴 안내를 하지 않음)
@@ -630,7 +661,9 @@ function ApplyRoomReply(stReply, bLeftMyself) {
         }
         AppendChat(stMsg);
     }
+    const stPrevView = g_stView && g_stView.strCode === stView.strCode ? g_stView : null;
     g_stView = stView;
+    NotifyPhaseChange(stPrevView, stView);
     g_nClockOffset = stView.nServerNow - Date.now();
     if (g_strRoomCode !== stView.strCode) {
         g_strRoomCode = stView.strCode;
@@ -722,13 +755,16 @@ function StopWatch() {
  * stLive(선택)
  *   stTrack, fnOnPeople: 접속자 기능(presence). stTrack이 있으면 나를 그 정보로 알리고(없으면 보기만 함),
  *     목록이 바뀌면 fnOnPeople(연결 키 → 정보 목록)을 부른다.
- *   fnOnChat: 같은 주제를 보는 화면끼리 주고받는 대화(lobby_chat)를 받는다. 보낼 때는 돌려준 SendChat.
+ *   fnOnChat: 같은 주제를 보는 화면끼리 주고받는 대화(lobby_chat)를 받는다.
+ *   fnOnInvite: 방에서 대기실 사람을 부르는 알림(lobby_invite)을 받는다.
+ *   보낼 때는 돌려준 SendBroadcast(이벤트 이름, 내용).
  * 접속자·대화는 서버 함수를 거치지 않아 닉네임을 꾸며 넣을 수 있다. 보여 주기만 하고 판정에는 쓰지 않는다.
  */
 function OpenRealtime(strTopic, fnOnChange, stLive) {
     const stTrack = stLive ? stLive.stTrack : null;
     const fnOnPeople = stLive ? stLive.fnOnPeople : null;
     const fnOnChat = stLive ? stLive.fnOnChat : null;
+    const fnOnInvite = stLive ? stLive.fnOnInvite : null;
     const strUrl = `${CONFIG.strSupabaseUrl.replace(/^http/, 'ws')}/realtime/v1/websocket?apikey=${encodeURIComponent(CONFIG.strAnonKey)}&vsn=1.0.0`;
     let ws = null;
     let hBeat = 0;
@@ -767,6 +803,10 @@ function OpenRealtime(strTopic, fnOnChange, stLive) {
                     if (fnOnChat) {
                         fnOnChat(stBody.payload || {});
                     }
+                } else if (stBody.event === 'lobby_invite') {
+                    if (fnOnInvite) {
+                        fnOnInvite(stBody.payload || {});
+                    }
                 } else {
                     fnOnChange();
                 }
@@ -793,12 +833,12 @@ function OpenRealtime(strTopic, fnOnChange, stLive) {
     };
     fnOpen();
     return {
-        /** 대화를 보낸다. 아직 연결 전이면 false. 내가 보낸 것은 돌아오지 않는다(self: false). */
-        SendChat: (stChat) => {
+        /** 같은 주제를 보는 화면들에 알린다. 아직 연결 전이면 false. 내가 보낸 것은 돌아오지 않는다(self: false). */
+        SendBroadcast: (strEvent, stPayload) => {
             if (!ws || ws.readyState !== WebSocket.OPEN) {
                 return false;
             }
-            fnSend(`realtime:${strTopic}`, 'broadcast', { type: 'broadcast', event: 'lobby_chat', payload: stChat });
+            fnSend(`realtime:${strTopic}`, 'broadcast', { type: 'broadcast', event: strEvent, payload: stPayload });
             return true;
         },
         Close: () => {
@@ -867,7 +907,8 @@ async function EnterLobby() {
             if (AddLobbyChat(stChat, false)) {
                 fnRenderLobby();
             }
-        }
+        },
+        fnOnInvite: ShowInviteReceived
     });
     await RefreshLobby();
     g_stTopRank = await Ask('ranking', { strScope: 'all' });
@@ -1047,6 +1088,7 @@ function BuildLobby() {
         El('div', { class: 'lobby-top' },
             BuildBrand('4~15명, 각자 폰으로 하는 마피아'),
             El('div', { class: 'tools' },
+                BuildAlertButton('glass-btn'),
                 El('button', { class: 'glass-btn', text: '규칙', onclick: ShowRules }),
                 El('button', { class: 'glass-btn me', onclick: OpenRank, 'aria-label': '내 정보와 랭킹' },
                     CreateAvatar({ strNick: g_stProfile.strNick, nColor: CalcLobbyColor(g_stProfile.strTag) }, 30),
@@ -1194,8 +1236,12 @@ function UpdateLobbyPeople(mapPeople) {
     }
 }
 
-/** 대기실 접속자를 아바타 칩으로. 같은 사람이 여러 창으로 열어도 하나, 나는 맨 앞에 표시. */
-function BuildPeopleChips(mapPeople) {
+/**
+ * 대기실 접속자를 아바타 칩으로. 같은 사람이 여러 창으로 열어도 하나, 나는 맨 앞에 표시.
+ * @param {function(Object): void} [fnPick] 주면 나 말고 다른 사람 칩을 누를 수 있다 (누른 사람의 닉네임·태그를 받음)
+ * @param {string} [strCallLabel] 누를 수 있는 칩 뒤에 붙일 짧은 글 (예: 부르기)
+ */
+function BuildPeopleChips(mapPeople, fnPick, strCallLabel) {
     const strMe = `${g_stProfile.strNick}#${g_stProfile.strTag}`;
     const lstPeople = [...CalcLobbyPeople(mapPeople).entries()].sort((stA, stB) => {
         if (stA[0] === strMe) {
@@ -1209,9 +1255,22 @@ function BuildPeopleChips(mapPeople) {
     return lstPeople.map((stEntry) => {
         const strNick = String(stEntry[1].strNick || '?');
         const strTag = String(stEntry[1].strTag || '');
-        return El('span', { class: stEntry[0] === strMe ? 'person me' : 'person', title: `${strNick} #${strTag}` },
+        const bMe = stEntry[0] === strMe;
+        let strClass = bMe ? 'person me' : 'person';
+        if (g_setMuted.has(stEntry[0])) {
+            strClass += ' muted';
+        }
+        const lstInner = [
             CreateAvatar({ strNick: strNick, nColor: CalcLobbyColor(strTag) }, 26),
-            El('span', { text: strNick }));
+            El('span', { text: strNick })
+        ];
+        if (!fnPick || bMe) {
+            return El('span', { class: strClass, title: `${strNick} #${strTag}` }, lstInner);
+        }
+        if (strCallLabel) {
+            lstInner.push(El('span', { class: 'call', text: strCallLabel }));
+        }
+        return El('button', { class: strClass, title: `${strNick} #${strTag}`, onclick: () => fnPick({ strNick: strNick, strTag: strTag }) }, lstInner);
     });
 }
 
@@ -1247,7 +1306,7 @@ function BuildLounge() {
         El('div', { class: 'panel-head' },
             El('h2', { text: '대기실' }),
             El('span', { class: 'live', text: nPeople > 0 ? `${nPeople}명 접속 중` : '확인하는 중…' })),
-        El('div', { class: 'people' }, BuildPeopleChips(g_mapLobbyPeople)),
+        El('div', { class: 'people' }, BuildPeopleChips(g_mapLobbyPeople, ShowPersonMenu)),
         El('div', { class: 'lchat-wrap' },
             El('div', { id: 'lobbyChat', class: 'lchat', 'aria-live': 'polite', onscroll: fnOnScroll },
                 lstChatEls.length > 0 ? lstChatEls : El('p', { class: 'empty', text: '아직 조용해요.\n아래 버튼으로 먼저 인사해 보세요.' })),
@@ -1275,7 +1334,7 @@ function BuildLobbyChatItem(stChat, stPrev, stNext) {
     const bLast = !IsSameLobbySpeaker(stChat, stNext);
     const strTime = new Date(stChat.tAt).toLocaleTimeString('ko-KR', { hour: 'numeric', minute: '2-digit' });
     const elLine = El('div', { class: 'line' },
-        El('span', { class: 'bubble', text: stChat.strText }),
+        El('span', { class: 'bubble', text: MaskBadWords(stChat.strText) }),
         bLast ? El('span', { class: 'time', text: strTime }) : null);
     let strClass = stChat.bMine ? 'lmsg mine' : 'lmsg';
     if (bCont) {
@@ -1324,7 +1383,7 @@ function SendLobbyChat(strRaw) {
         return false;
     }
     const stChat = { strNick: g_stProfile.strNick, strTag: g_stProfile.strTag, strText: strText };
-    if (!g_stRealtime || !g_stRealtime.SendChat(stChat)) {
+    if (!g_stRealtime || !g_stRealtime.SendBroadcast('lobby_chat', stChat)) {
         ShowToast('대기실에 연결하는 중이에요. 잠시 뒤 다시 보내 주세요');
         return false;
     }
@@ -1342,6 +1401,9 @@ function SendLobbyChat(strRaw) {
 function AddLobbyChat(stChat, bMine) {
     const strText = String(stChat.strText || '').trim().slice(0, LOBBY_CHAT_LEN);
     if (!strText) {
+        return false;
+    }
+    if (!bMine && g_setMuted.has(`${stChat.strNick}#${stChat.strTag}`)) {
         return false;
     }
     PushLobbyLine({
@@ -1562,7 +1624,8 @@ function BuildWaitRoom() {
     for (let nIdx = stView.lstPlayers.length; nIdx < stSet.nMaxPlayers; nIdx++) {
         lstCards.push(El('div', { class: 'pcard empty', text: '빈 자리' }));
     }
-    const strInvite = `${location.origin}/#room=${stView.strCode}`;
+    // GitHub Pages는 저장소 이름이 경로에 붙으므로(…/dalbam-mafia/) 지금 페이지 경로를 그대로 쓴다
+    const strInvite = `${location.origin}${location.pathname}#room=${stView.strCode}`;
     let elBottom = null;
     if (stView.stMe.bSpectator) {
         elBottom = El('span', { class: 'sub', style: 'text-align:center', text: '자리가 꽉 차 지켜보는 중입니다.' });
@@ -1581,7 +1644,9 @@ function BuildWaitRoom() {
                     El('span', { class: 'small sub', text: `대기실 · ${stView.lstPlayers.length} / ${stSet.nMaxPlayers}명${stView.nSpectators ? ` · 관전 ${stView.nSpectators}명` : ''}` }))),
             El('div', { class: 'row' },
                 El('span', { class: 'pill amber', style: 'font-size:18px;letter-spacing:3px', text: stView.strCode }),
+                navigator.share ? El('button', { class: 'btn sm primary', text: '공유', onclick: () => ShareInvite(strInvite, stSet.strName) }) : null,
                 El('button', { class: 'btn sm', text: '초대 링크 복사', onclick: () => CopyText(strInvite, '초대 링크를 복사했습니다.') }),
+                BuildAlertButton('btn sm'),
                 El('button', { class: 'btn sm', text: '규칙', onclick: ShowRules }))),
         BuildTabs('참가자 · 설정'),
         El('section', { class: 'card tabbed' },
@@ -1603,8 +1668,9 @@ function BuildLobbyPeekCard() {
             El('h2', { text: '지금 대기실' }),
             El('span', { class: 'live', text: `${nPeople}명` })),
         nPeople > 0
-            ? El('div', { class: 'people' }, BuildPeopleChips(g_mapLobbyPeek))
-            : El('span', { class: 'small sub', text: '방 목록 화면에 있는 사람이 없어요.' }));
+            ? El('div', { class: 'people' }, BuildPeopleChips(g_mapLobbyPeek, InviteLobbyPerson, '부르기'))
+            : El('span', { class: 'small sub', text: '방 목록 화면에 있는 사람이 없어요.' }),
+        nPeople > 0 ? El('span', { class: 'small sub', text: '누르면 그 사람 화면에 이 방으로 오라는 알림이 떠요.' }) : null);
 }
 
 function ShowHostMenu(stPlayer) {
@@ -1988,12 +2054,220 @@ function BuildEnd() {
                 El('thead', {}, El('tr', {}, ['이름 · 역할', '결과', '이번 판', '누적', '점수 내역'].map((strHead) => El('th', { text: strHead })))),
                 El('tbody', {}, lstRows))),
             El('span', { class: 'small sub', text: strApply })),
+        BuildReplay(stView),
         El('div', { class: 'bottom' }, El('div', { class: 'row' },
             bHost
                 ? El('button', { class: 'btn primary grow', text: '한 판 더 (대기실로)', onclick: () => Ask('game:back') })
                 : El('span', { class: 'small sub grow', text: '방장이 대기실로 돌아가면 함께 이동합니다.' }),
             El('button', { class: 'btn', text: '방 나가기', onclick: () => Ask('room:leave') })))
     ];
+}
+
+/**
+ * 끝난 판 다시 보기: 낮 기록(lstLog) 사이에 밤마다 누가 누구를 골랐는지 끼워 넣는다.
+ * 밤 기록의 nAt은 그 밤 다음 아침 발표가 lstLog에서 차지하는 자리다. 기록이 없는 옛 판이면 낮 기록만.
+ */
+function BuildReplay(stView) {
+    const lstLog = stView.lstLog || [];
+    const lstNights = stView.lstNightLog || [];
+    if (lstLog.length === 0 && lstNights.length === 0) {
+        return null;
+    }
+    const mapWho = {};
+    for (const stLine of stView.stResult.lstLines) {
+        mapWho[stLine.strId] = stLine;
+    }
+    const fnName = (strId) => (mapWho[strId] ? mapWho[strId].strNick : '?');
+    const lstItems = [];
+    for (let nIdx = 0; nIdx <= lstLog.length; nIdx++) {
+        for (const stNight of lstNights.filter((stEach) => stEach.nAt === nIdx)) {
+            const lstActEls = stNight.lstActs.map((stAct) => {
+                const stActor = mapWho[stAct.strActor];
+                const stRole = stActor ? ROLE_INFO[stActor.strRole] : null;
+                let strWhat = `${fnName(stAct.strTarget)} ${NIGHT_KIND[stAct.strKind] ? NIGHT_KIND[stAct.strKind].strLabel : ''}`;
+                if (stAct.strKind === 'investigate') {
+                    strWhat += stAct.bMafia ? ' → 마피아로 나옴' : ' → 마피아 아님';
+                }
+                return El('li', {},
+                    El('span', { text: stRole ? `${stRole.strIcon} ` : '' }),
+                    El('b', { text: fnName(stAct.strActor) }),
+                    El('span', { class: 'sub', text: stRole ? ` (${stRole.strName})` : '' }),
+                    El('span', { text: ` → ${strWhat}` }));
+            });
+            lstItems.push(El('li', { class: 'rp-night' },
+                El('b', { text: `🌙 ${stNight.nDay}일차 밤` }),
+                El('ul', {}, lstActEls.length > 0 ? lstActEls : El('li', { class: 'sub', text: '아무도 능력을 쓰지 않았어요.' }))));
+        }
+        if (nIdx < lstLog.length) {
+            lstItems.push(El('li', { class: 'rp-day', text: lstLog[nIdx] }));
+        }
+    }
+    return El('section', { class: 'card tabbed' },
+        El('h2', { text: '이번 판 다시 보기' }),
+        El('ol', { class: 'replay' }, lstItems));
+}
+
+/** 심한 욕을 같은 길이의 *로 가린다. 화면에 보일 때만 가리고 원문은 그대로 둔다. */
+function MaskBadWords(strText) {
+    return String(strText).replace(BAD_WORD_REGEX, (strHit) => '*'.repeat([...strHit].length));
+}
+
+/** 대기실 사람 칩을 눌렀을 때: 그 사람 말 숨기기 / 다시 보기. 이 기기에만 저장된다. */
+function ShowPersonMenu(stWho) {
+    const strKey = `${stWho.strNick}#${stWho.strTag}`;
+    const bMuted = g_setMuted.has(strKey);
+    ShowModal([
+        El('h2', {}, stWho.strNick, El('span', { class: 'sub', text: ` #${stWho.strTag}` })),
+        El('span', { class: 'small sub', text: bMuted ? '이 사람의 대기실 대화를 숨기고 있어요.' : '숨기면 이 사람의 대기실 대화가 내 화면에 안 보여요. 이 기기에만 적용돼요.' }),
+        El('button', { class: bMuted ? 'btn primary' : 'btn danger', text: bMuted ? '다시 보기' : '말 숨기기', onclick: () => {
+            if (bMuted) {
+                g_setMuted.delete(strKey);
+            } else {
+                g_setMuted.add(strKey);
+                g_lstLobbyChat = g_lstLobbyChat.filter((stLine) => stLine.bNotice || `${stLine.strNick}#${stLine.strTag}` !== strKey);
+            }
+            localStorage.setItem(MUTED_KEY, JSON.stringify([...g_setMuted]));
+            CloseModal();
+            Render();
+        } }),
+        El('button', { class: 'btn', text: '닫기', onclick: CloseModal })
+    ], true);
+}
+
+/** 방 대기 화면에서 대기실에 있는 사람을 이 방으로 부른다. 같은 사람은 잠시 뒤에 다시 부를 수 있다. */
+function InviteLobbyPerson(stWho) {
+    const strKey = `${stWho.strNick}#${stWho.strTag}`;
+    if (!g_stView || !g_stLobbyPeek) {
+        return;
+    }
+    if (Date.now() - (g_mapInviteSent[strKey] || 0) < INVITE_GAP_MS) {
+        ShowToast(`방금 ${stWho.strNick}님을 불렀어요. 잠시 뒤 다시 부를 수 있어요`);
+        return;
+    }
+    const bSent = g_stLobbyPeek.SendBroadcast('lobby_invite', {
+        strToNick: stWho.strNick,
+        strToTag: stWho.strTag,
+        strFromNick: g_stProfile.strNick,
+        strCode: g_stView.strCode,
+        strRoomName: g_stView.stSettings.strName
+    });
+    if (!bSent) {
+        ShowToast('대기실에 연결하는 중이에요. 잠시 뒤 다시 눌러 주세요');
+        return;
+    }
+    g_mapInviteSent[strKey] = Date.now();
+    ShowToast(`${stWho.strNick}님을 불렀어요`);
+}
+
+/** 누가 나를 방으로 불렀을 때. 나를 부른 게 아니거나 이미 방에 있으면 무시한다. */
+function ShowInviteReceived(stInvite) {
+    if (String(stInvite.strToNick) !== g_stProfile.strNick || String(stInvite.strToTag) !== g_stProfile.strTag) {
+        return;
+    }
+    const strCode = String(stInvite.strCode || '').toUpperCase();
+    if (!/^[A-Z]{4,8}$/.test(strCode) || g_stView) {
+        return;
+    }
+    PlayAlert();
+    ShowModal([
+        El('h2', { text: '같이 하자고 불렀어요' }),
+        El('p', {},
+            El('b', { text: String(stInvite.strFromNick || '누군가').slice(0, 10) }),
+            '님이 ',
+            El('b', { text: String(stInvite.strRoomName || strCode).slice(0, 20) }),
+            ' 방으로 불렀어요.'),
+        El('button', { class: 'btn primary', text: '입장', onclick: () => {
+            CloseModal();
+            JoinRoomOrAskPassword(strCode);
+        } }),
+        El('button', { class: 'btn', text: '나중에', onclick: CloseModal })
+    ], true);
+}
+
+/** 폰 공유 창으로 초대 링크를 보낸다. 공유 창을 닫으면 아무것도 안 하고, 공유가 안 되면 복사한다. */
+async function ShareInvite(strUrl, strRoomName) {
+    try {
+        await navigator.share({ title: '나술 마피아', text: `'${strRoomName}' 방에서 마피아 같이 해요!`, url: strUrl });
+    } catch (errShare) {
+        if (errShare.name !== 'AbortError') {
+            CopyText(strUrl, '공유가 안 돼서 초대 링크를 복사했습니다.');
+        }
+    }
+}
+
+function IsAlertOn() {
+    return localStorage.getItem(ALERT_KEY) !== 'off';
+}
+
+/** 진동·소리 알림 켜고 끄는 버튼. 켤 때 한 번 울려서 소리가 나는지 보여 준다. */
+function BuildAlertButton(strClass) {
+    const bOn = IsAlertOn();
+    return El('button', {
+        class: strClass,
+        text: bOn ? '🔔' : '🔕',
+        title: bOn ? '진동·소리 알림 켜짐 (누르면 끔)' : '진동·소리 알림 꺼짐 (누르면 켬)',
+        'aria-label': bOn ? '진동·소리 알림 끄기' : '진동·소리 알림 켜기',
+        onclick: () => {
+            localStorage.setItem(ALERT_KEY, bOn ? 'off' : 'on');
+            if (!bOn) {
+                PlayAlert();
+            }
+            Render();
+        }
+    });
+}
+
+/**
+ * 내가 뭔가 해야 하는 단계로 바뀌면 진동·소리로 알린다: 게임 시작, 내 밤 행동, 투표, 찬반, 게임 끝.
+ * 같은 방의 앞 상태와 단계·날짜가 같으면 아무것도 안 한다.
+ */
+function NotifyPhaseChange(stPrev, stNow) {
+    if (!stPrev || (stPrev.strPhase === stNow.strPhase && stPrev.nDay === stNow.nDay)) {
+        return;
+    }
+    const strPhase = stNow.strPhase;
+    const stMe = stNow.stMe;
+    const bPlayer = stMe.bAlive && !stMe.bSpectator;
+    let bAlert = false;
+    if (stPrev.strPhase === 'lobby' && strPhase !== 'lobby') {
+        bAlert = true;
+    } else if (strPhase === 'ended') {
+        bAlert = true;
+    } else if (bPlayer && strPhase === 'night' && stMe.lstNightKinds.length > 0) {
+        bAlert = true;
+    } else if (bPlayer && strPhase === 'vote') {
+        bAlert = true;
+    } else if (bPlayer && strPhase === 'verdict' && stNow.strAccused !== stMe.strId) {
+        bAlert = true;
+    }
+    if (bAlert) {
+        PlayAlert();
+    }
+}
+
+/** 짧은 진동과 "띵동" 소리. 알림을 꺼 두었으면 아무것도 안 한다. 진동은 안드로이드에서만 된다. */
+function PlayAlert() {
+    if (!IsAlertOn()) {
+        return;
+    }
+    if (navigator.vibrate) {
+        navigator.vibrate([90, 60, 90]);
+    }
+    if (!g_ctxAudio || g_ctxAudio.state !== 'running') {
+        return;
+    }
+    const tStart = g_ctxAudio.currentTime;
+    [[660, 0], [880, 0.16]].forEach(([nFreq, nDelay]) => {
+        const oscTone = g_ctxAudio.createOscillator();
+        const gainTone = g_ctxAudio.createGain();
+        oscTone.frequency.value = nFreq;
+        gainTone.gain.setValueAtTime(0.0001, tStart + nDelay);
+        gainTone.gain.exponentialRampToValueAtTime(0.16, tStart + nDelay + 0.02);
+        gainTone.gain.exponentialRampToValueAtTime(0.0001, tStart + nDelay + 0.15);
+        oscTone.connect(gainTone).connect(g_ctxAudio.destination);
+        oscTone.start(tStart + nDelay);
+        oscTone.stop(tStart + nDelay + 0.16);
+    });
 }
 
 // ───────────────────────── 대화 ─────────────────────────
@@ -2012,7 +2286,7 @@ function BuildChatNode(stMsg) {
     }
     return El('div', { class: strClass },
         El('div', { class: 'who', text: (bMine ? '나' : stMsg.strNick) + CHANNEL_INFO[stMsg.strChannel].strTag }),
-        El('span', { class: 'bubble', text: stMsg.strText }));
+        El('span', { class: 'bubble', text: MaskBadWords(stMsg.strText) }));
 }
 
 function RenderChatList() {
@@ -2118,6 +2392,15 @@ document.addEventListener('compositionend', fnEndComposing);
 // 조합 끝 신호 없이 입력란을 떠나는 브라우저도 있어, 그때도 풀어 준다 (안 풀면 화면이 멈춘다)
 document.addEventListener('focusout', fnEndComposing);
 setInterval(UpdateTimer, 250);
+// 알림 소리: 브라우저는 사용자가 한 번 누른 뒤에만 소리를 허락하므로 첫 터치 때 준비한다
+document.addEventListener('pointerdown', () => {
+    if (!g_ctxAudio && window.AudioContext) {
+        g_ctxAudio = new AudioContext();
+    }
+    if (g_ctxAudio && g_ctxAudio.state === 'suspended') {
+        g_ctxAudio.resume();
+    }
+}, { passive: true });
 // 간판 깜빡임은 처음 한 번만
 setTimeout(() => document.body.classList.add('lit'), 2000);
 SayHello();
