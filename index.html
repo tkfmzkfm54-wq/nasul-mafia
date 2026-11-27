@@ -8,10 +8,10 @@
 <meta property="og:type" content="website">
 <meta property="og:title" content="나술 마피아">
 <meta property="og:description" content="방 코드로 모여 각자 폰으로 하는 마피아. 4~15명, 가입 없이 바로.">
-<meta property="og:image" content="https://tkfmzkfm54-wq.github.io/dalbam-mafia/og.png">
+<meta property="og:image" content="https://tkfmzkfm54-wq.github.io/nasul-mafia/og.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:url" content="https://tkfmzkfm54-wq.github.io/dalbam-mafia/">
+<meta property="og:url" content="https://tkfmzkfm54-wq.github.io/nasul-mafia/">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-180.png">
@@ -226,6 +226,7 @@ th { color: var(--sub); font-weight: 400; white-space: nowrap; }
 .room .rname { font-weight: 700; font-size: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .room .meta { font-size: 13px; color: var(--sub); }
 .room .meta .playing { color: var(--violet); }
+.room .nicks { font-size: 12.5px; color: var(--sub); opacity: .85; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ring { position: relative; width: 48px; height: 48px; flex: none; display: grid; place-items: center; font-weight: 800; font-size: 16px; font-variant-numeric: tabular-nums; }
 .ring::before { content: ''; position: absolute; inset: 0; border-radius: 50%; background: conic-gradient(var(--ring-color, var(--teal)) calc(var(--p) * 1%), rgba(255, 255, 255, .1) 0); -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 4px), #000 calc(100% - 3.5px)); mask: radial-gradient(farthest-side, transparent calc(100% - 4px), #000 calc(100% - 3.5px)); }
 .ring small { font-size: 10px; color: var(--sub); font-weight: 500; margin-left: 1px; }
@@ -366,6 +367,7 @@ const INVITE_GAP_MS = 15000;         // 같은 사람을 다시 부를 수 있�
 // 대화에서 가리는 심한 욕. 친구끼리 쓰는 앱이라 꼭 필요한 것만 둔다. 띄어쓰기 허용은 자음만 쓴 것(ㅅ ㅂ)뿐이다
 // ("다시 발표"처럼 낱말 사이가 걸리지 않게).
 const BAD_WORD_REGEX = /[씨시ㅆ][발빨]|[ㅅㅆ]\s*ㅂ|병신|ㅂ\s*ㅅ|좆|좃|존나|지랄|ㅈ\s*ㄹ|개새[끼기]|느금|니애미|엠창|썅|fuck|shit/gi;
+const ROOM_NICKS_SHOWN = 4;          // 방 줄에 이름을 보여 줄 참가자 수 (나머지는 "외 n명")
 const NARROW_MEDIA = '(max-width: 899px)';   // 이 폭 이하면 방 목록 화면을 탭으로 나눈다 (스타일의 900px 경계와 같음)
 const LOBBY_QUICK_SAY = ['👋 안녕', '한 판 ㄱ?', '🍺 짠'];   // 한 번 누르면 바로 보내는 말
 
@@ -919,9 +921,13 @@ async function EnterLobby() {
     Render();
 }
 
-/** 방 목록을 다시 받는다. 방에 들어가 있거나 다른 화면이면 아무것도 하지 않는다. */
+/**
+ * 방 목록을 다시 받는다. 방에 들어가 있거나 다른 화면이면 아무것도 하지 않는다.
+ * 폰을 끄거나 다른 앱으로 간 동안(숨은 탭)은 방이 바뀌었다는 알림이 와도 묻지 않는다(무료 호출 한도 절약).
+ * 다시 보이면 visibilitychange가 바로 다시 묻는다. 방 안에서는 "접속 중" 표시를 위해 계속 묻는다.
+ */
 async function RefreshLobby() {
-    if (g_stView || g_strScreen !== 'lobby' || !g_stProfile) {
+    if (g_stView || g_strScreen !== 'lobby' || !g_stProfile || document.visibilityState === 'hidden') {
         return;
     }
     try {
@@ -1159,8 +1165,20 @@ function BuildRoomRow(stRoom) {
             El('span', { class: 'rname', text: stRoom.bLocked ? `🔒 ${stRoom.strName}` : stRoom.strName }),
             El('span', { class: 'meta' },
                 stRoom.bPlaying ? El('span', { class: 'playing', text: '게임 중 · ' }) : null,
-                `방장 ${stRoom.strHostNick}`)),
+                `방장 ${stRoom.strHostNick}`),
+            BuildRoomNicks(stRoom.lstNicks || [], stRoom.strHostNick)),
         El('button', { class: strJoinClass, text: strAction, disabled: bBlocked, onclick: () => OpenRoom(stRoom) }));
+}
+
+/** 방 줄의 참가자 이름 (방장 빼고 앞의 몇 명, 나머지는 "외 n명"). 없으면 null. */
+function BuildRoomNicks(lstNicks, strHostNick) {
+    const lstOthers = lstNicks.filter((strNick) => strNick !== strHostNick);
+    if (lstOthers.length === 0) {
+        return null;
+    }
+    const strShown = lstOthers.slice(0, ROOM_NICKS_SHOWN).join(', ');
+    const strMore = lstOthers.length > ROOM_NICKS_SHOWN ? ` 외 ${lstOthers.length - ROOM_NICKS_SHOWN}명` : '';
+    return El('span', { class: 'nicks', text: `${strShown}${strMore}` });
 }
 
 /** 폰에서만 보이는 [방 / 대기실] 탭. 방 탭을 보는 사이 대기실에 새 대화가 오면 점을 띄운다. */
@@ -1886,6 +1904,15 @@ function BuildGame() {
     if (strPhase === 'discussion' && stView.nDay >= 2 && bCanAct && !stView.stExtend.bUsed) {
         const stExt = stView.stExtend;
         lstActions.push(El('button', { class: 'btn', disabled: stExt.bMine, text: `${stExt.bMine ? '연장 동의함' : '시간 연장 동의'} ${stExt.nVotes}/${stExt.nNeeded}`, onclick: () => Ask('extend') }));
+    }
+    if ((strPhase === 'morning' || strPhase === 'execution') && bCanAct && stView.stSkip) {
+        const stSkip = stView.stSkip;
+        lstActions.push(El('button', {
+            class: stSkip.bMine ? 'btn' : 'btn primary',
+            disabled: stSkip.bMine,
+            text: `${stSkip.bMine ? '다 봤어요 ✓' : '다 봤어요 (넘기기)'} ${stSkip.nDone}/${stSkip.nNeeded}`,
+            onclick: () => Ask('skip')
+        }));
     }
     if (bHost) {
         lstActions.push(El('button', { class: 'btn sm danger', text: '게임 끝내기', onclick: ConfirmAbort }));
